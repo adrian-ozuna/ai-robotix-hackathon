@@ -1,0 +1,7 @@
+{
+  "database": "dolt",
+  "backend": "dolt",
+  "dolt_mode": "embedded",
+  "dolt_database": "ai_robotix_hackathon",
+  "project_id": "68aaaf48-135b-46d1-b12b-8f5c123e20d7"
+}
