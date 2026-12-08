@@ -5,3 +5,26 @@
 .beads-credential-key
 .beads/proxieddb/
 *.gate.lock*
+
+# Competition data: never commit (rules 4c/4e)
+papers/
+
+# Pipeline outputs and caches
+output/
+cache/
+
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+
+notes/
