@@ -127,4 +127,5 @@ class Dossier(BaseModel):
 | | Dossier with claims and citations | JSON round-trip equal; JSON schema generated |
 
 ## 8. Open questions
+- Amended by `26p.2`: `DataCheck`, `Recommendation`, `Confidence`; `Dossier.data_code_checks` is `list[DataCheck]`, `recommendation` is a `Recommendation`, plus `confidence` and `recommendation_rationale`.
 - None blocking. The understand/judge stages may add fields (e.g. reported values per claim).
