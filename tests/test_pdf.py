@@ -1,7 +1,15 @@
 import pymupdf
 import pytest
 
-from reviewer.evidence.pdf import chunk_pdf, detect_caption, normalize_text, order_blocks
+from reviewer.evidence.pdf import (
+    RawBlock,
+    chunk_pdf,
+    detect_caption,
+    detect_columns,
+    find_furniture,
+    normalize_text,
+    order_blocks,
+)
 
 
 def test_normalize_text():
@@ -31,24 +39,82 @@ def test_detect_caption(text, expected):
     assert detect_caption(text) == expected
 
 
+LONG = "x" * 450
+
+
+def _blk(x0, y0, x1, y1, name, rotated=False):
+    # long text so the block counts towards column detection; name kept as prefix
+    return RawBlock(x0, y0, x1, y1, f"{name} {LONG}", rotated)
+
+
+def _names(blocks):
+    return [b.text.split()[0] for b in blocks]
+
+
 def test_order_blocks_two_columns():
     W = 600
     blocks = [
-        (50, 700, 550, 720, "footer"),
-        (310, 100, 550, 200, "right1"),
-        (50, 100, 290, 200, "left1"),
-        (50, 20, 550, 60, "title"),
-        (50, 210, 290, 300, "left2"),
-        (310, 210, 550, 300, "right2"),
-        (50, 400, 550, 450, "wide figure caption"),
-        (50, 460, 290, 600, "left3"),
-        (310, 460, 550, 600, "right3"),
+        _blk(310, 100, 550, 200, "right1"),
+        _blk(50, 100, 290, 200, "left1"),
+        _blk(50, 20, 550, 60, "title"),
+        _blk(50, 210, 290, 300, "left2"),
+        _blk(310, 210, 550, 300, "right2"),
+        _blk(50, 400, 550, 450, "wide"),
+        _blk(50, 460, 290, 600, "left3"),
+        _blk(310, 460, 550, 600, "right3"),
     ]
-    order = [b[4] for b in order_blocks(blocks, W)]
-    assert order == [
-        "title", "left1", "left2", "right1", "right2",
-        "wide figure caption", "left3", "right3", "footer",
+    assert _names(order_blocks(blocks, W)) == [
+        "title", "left1", "left2", "right1", "right2", "wide", "left3", "right3",
     ]
+
+
+def test_order_blocks_three_columns():
+    W = 600
+    blocks = [
+        _blk(40, 20, 560, 40, "title"),
+        _blk(220, 50, 380, 300, "c2a"),
+        _blk(40, 50, 200, 300, "c1a"),
+        _blk(400, 50, 560, 300, "c3a"),
+        _blk(40, 310, 200, 700, "c1b"),
+        _blk(220, 600, 560, 700, "caption23"),  # spans columns 2-3: stays in column 2
+        _blk(220, 310, 380, 590, "c2b"),
+        _blk(400, 310, 560, 590, "c3b"),
+    ]
+    assert detect_columns(blocks, W) == [40, 220, 400]
+    assert _names(order_blocks(blocks, W)) == [
+        "title", "c1a", "c1b", "c2a", "c2b", "caption23", "c3a", "c3b",
+    ]
+
+
+def test_detect_columns():
+    W = 600
+    assert detect_columns([_blk(50, 0, 550, 10, "a"), _blk(60, 20, 550, 30, "b")], W) == []
+    one = [_blk(50, 0, 300, 10, "a"), _blk(55, 20, 300, 30, "b")]  # indent merges
+    assert detect_columns(one, W) == [50]
+    two = [_blk(50, 0, 290, 10, "a"), _blk(310, 0, 550, 10, "b")]
+    assert detect_columns(two, W) == [50, 310]
+    # a single short block (e.g. a figure gene list) does not make a column
+    lone = two + [RawBlock(200, 0, 280, 10, "GENE " * 25)]
+    assert detect_columns(lone, W) == [50, 310]
+
+
+def test_find_furniture():
+    W, H = 600, 800
+    pages = []
+    for n in (1, 2, 3):
+        page = [
+            RawBlock(50, 100, 550, 200, "Body text of the page."),
+            RawBlock(50, 760, 400, 775, f"Journal 12 | page {n}"),  # repeated footer
+            RawBlock(580, 300, 590, 500, "Downloaded from x", rotated=True),  # edge
+            RawBlock(200, 300, 210, 400, "axis label", rotated=True),  # inside page
+        ]
+        if n == 1:
+            page.append(RawBlock(300, 745, 550, 760, "Abbreviations: ApoE."))  # unique
+            page.append(RawBlock(290, 780, 310, 790, "1977"))  # page number
+        pages.append(page)
+    furn = find_furniture(pages, [H] * 3, [W] * 3)
+    assert furn[0] == {1, 2, 5}
+    assert furn[1] == furn[2] == {1, 2}
 
 
 def _make_pdf(path):
@@ -110,3 +176,24 @@ def test_starter_papers(starter_papers):
         if prefix == "05_Mathys":
             labels = [c.meta.get("label") for c in main.chunks]
             assert "Extended Data Fig. 10" in labels
+            _assert_follows(main, 3, "in contrast with the cell-type", "specificity that we observed")
+            assert main.chunks[-1].meta.get("furniture")
+        if prefix == "02_Cohen":
+            p2 = [c for c in main.chunks if c.location.page == 2 and not c.meta.get("furniture")]
+            col1 = ["fourth, for implemen", "On the basis of thes", "Armed with this smal",
+                    "The second component", "stage tumors do not "]
+            pos = [next(i for i, c in enumerate(p2) if c.text.startswith(t)) for t in col1]
+            assert pos == sorted(pos) and pos[1:4] == [pos[0] + 1, pos[0] + 2, pos[0] + 3]
+            for page in range(1, 6):
+                furn = [c.text for c in main.chunks if c.location.page == page and c.meta.get("furniture")]
+                assert any("Downloaded from" in t for t in furn), page
+        if prefix == "03_Strittmatter":
+            furn = {c.text for c in main.chunks if c.meta.get("furniture")}
+            assert not any(t.startswith("Abbreviations") for t in furn)
+            assert any("Medical Sciences: Strittmatter et al." in t for t in furn)
+
+
+def _assert_follows(result, page, end_text, next_start):
+    chunks = [c for c in result.chunks if c.location.page == page]
+    i = next(i for i, c in enumerate(chunks) if c.text.endswith(end_text))
+    assert chunks[i + 1].text.startswith(next_start), chunks[i + 1].text[:60]

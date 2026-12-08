@@ -18,7 +18,7 @@ from reviewer.evidence.tables import ingest_table
 from reviewer.schemas import Chunk
 
 STORE_FILENAME = "00_store.json"
-STORE_VERSION = 1
+STORE_VERSION = 2
 
 
 class FileRecord(BaseModel):
