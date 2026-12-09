@@ -40,3 +40,6 @@ include = ["reviewer*"]
 
 [tool.setuptools.package-data]
 reviewer = ["llm/prompts/*.md", "render/*.j2"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]   # never collect tests from fetched repositories under output/*/ext/

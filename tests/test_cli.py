@@ -53,7 +53,7 @@ def test_main_collection(collection, tmp_path, capsys):
     assert set(_stage_statuses(out, "01_first").values()) == {"ran"}
     assert main([str(collection), "--out", str(out), "--from", "render"]) == 0
     assert _stage_statuses(out, "02_second") == {
-        "ingest": "skipped", "understand": "skipped", "plan": "skipped", "reproduce": "skipped", "crosscheck": "skipped", "judge": "skipped", "dossier": "skipped", "render": "ran"}
+        "fetch": "skipped", "ingest": "skipped", "understand": "skipped", "plan": "skipped", "reproduce": "skipped", "crosscheck": "skipped", "figures": "skipped", "judge": "skipped", "dossier": "skipped", "render": "ran"}
 
 
 def test_usage_errors(fake_paper, tmp_path):

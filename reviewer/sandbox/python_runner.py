@@ -22,7 +22,7 @@ MEMORY_LIMIT_BYTES = 4 * 1024**3
 
 BOOTSTRAP = r'''
 import os, sys, runpy
-_root = os.path.realpath(os.environ["PAPER_DIR"])
+_roots = [os.path.realpath(os.environ[k]) for k in ("PAPER_DIR", "EXT_DIR") if os.environ.get(k)]
 def _inside(p):
     try:
         if isinstance(p, int):
@@ -30,7 +30,7 @@ def _inside(p):
         p = os.path.realpath(os.fsdecode(p))
     except Exception:
         return False
-    return p == _root or p.startswith(_root + os.sep)
+    return any(p == r or p.startswith(r + os.sep) for r in _roots)
 _BLOCKED = {"socket.connect", "socket.getaddrinfo", "socket.bind", "urllib.Request",
             "subprocess.Popen", "os.system", "os.exec", "os.posix_spawn", "os.spawn",
             "os.fork", "os.forkpty"}
@@ -98,7 +98,7 @@ def _limits() -> None:  # runs in the child before exec (POSIX)
 
 
 def run_python(code: str, workdir: Path, paper_dir: Path, *, name: str = "step",
-               timeout: float = DEFAULT_TIMEOUT) -> RunResult:
+               timeout: float = DEFAULT_TIMEOUT, ext_dir: Path | None = None) -> RunResult:
     workdir = Path(workdir).resolve()
     workdir.mkdir(parents=True, exist_ok=True)
     script = _script_path(workdir, name)
@@ -112,6 +112,8 @@ def run_python(code: str, workdir: Path, paper_dir: Path, *, name: str = "step",
         "PYTHONIOENCODING": "utf-8",
         "OMP_NUM_THREADS": "1",
     }
+    if ext_dir is not None and Path(ext_dir).is_dir():  # spec 8en.3: fetched files, read-only
+        env["EXT_DIR"] = str(Path(ext_dir).resolve())
     posix = os.name == "posix"
     t0 = time.monotonic()
     try:

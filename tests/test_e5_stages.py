@@ -90,7 +90,7 @@ def test_clean_judgment():
         "data_code_checks": [], "reporting_gaps": [{"text": "gap", "citations": [{"evidence_id": "ghost", "quote": "q"}]}],
         "missing_information": [{"text": "No code.", "citations": []}],
         "questions": ["Q?", " "], "recommendation": "Major revision", "confidence": "low",
-        "recommendation_rationale": "Because."})
+        "recommendation_rationale": "Because.", "rejected_reproductions": []})
     plan = Plan(items=[ClaimPlan(claim_id="C2", method="recompute", reason="t", data_ids=["data/t.csv"])])
     j = clean_judgment(raw, claims(), plan, store())
     c1, c2 = j.claims

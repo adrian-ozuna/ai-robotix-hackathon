@@ -274,3 +274,40 @@ def test_prompt_stated_definition_rule():
     assert "only when the data cannot express the paper's definition" in text
     desc = next(t for t in TOOLS if t["name"] == "submit_result")["description"]
     assert "use 'as_reported' even when the exact samples are uncertain" in desc
+
+
+def test_judge_rejects_reproduction():
+    """Spec het.8: a rejected match is not counted as a check."""
+    from reviewer.stages.judge import ModelJudgment, clean_judgment, repro_checks
+    from reviewer.schemas import Claim, Reproduction, Reproductions, ReproValue
+    repro = Reproductions(items=[
+        Reproduction(claim_id="C1", status="match", summary="Got 1.47.",
+                     values=[ReproValue(name="rate", reported="1.5", recomputed="1.47")]),
+        Reproduction(claim_id="C2", status="could_not_run", summary="No data."),
+        Reproduction(claim_id="C3", status="mismatch", summary="Got 2."),
+    ])
+    checks = repro_checks(repro, {"C1": "different denominator"})
+    assert checks[0].status == "could_not_run"
+    assert checks[0].text.startswith("C1: Not counted as a check: the reproduction measured a "
+                                     "different quantity (different denominator).")
+    assert checks[2].status == "failed"
+    raw = ModelJudgment.model_validate({
+        "claims": [], "data_code_checks": [], "reporting_gaps": [], "missing_information": [],
+        "questions": [], "recommendation": "Minor revision", "confidence": "low",
+        "recommendation_rationale": "r",
+        "rejected_reproductions": [{"claim_id": "C1", "reason": "different denominator."},
+                                   {"claim_id": "C2", "reason": "x"}, {"claim_id": "C9", "reason": "y"}]})
+    from reviewer.evidence.store import EvidenceStore
+    j = clean_judgment(raw, [Claim(id=c, text="t") for c in ("C1", "C2", "C3")], None,
+                       EvidenceStore(paper_id="p", main_paper="paper.pdf", chunks=[]), repro)
+    assert j.rejected_reproductions == {"C1": "different denominator"}
+    assert sum("dropped rejection" in n for n in j.notes) == 2
+    by = {c.text.split(":")[0]: c.status for c in j.data_code_checks}
+    assert by["C1"] == "could_not_run" and by["C3"] == "failed"
+
+
+def test_judge_schema_has_rejections():
+    from reviewer.llm.gateway import _output_config
+    from reviewer.stages.judge import ModelJudgment
+    schema = _output_config(ModelJudgment, "high")["format"]["schema"]
+    assert "rejected_reproductions" in schema["required"]

@@ -112,7 +112,7 @@ def source_fingerprint(paper_dir: Path) -> str:
 
 def _fingerprint(stage: Stage, ctx: StageContext, input_hashes: dict[str, str]) -> str:
     payload: dict = {"stage": stage.name, "version": stage.version, "inputs": input_hashes}
-    if stage.name == "ingest":
+    if stage.name in ("fetch", "ingest"):  # both read the paper folder (spec 8en.3)
         payload["source"] = source_fingerprint(ctx.paper_dir)
     return hashlib.sha256(json.dumps(payload, sort_keys=True).encode("utf-8")).hexdigest()
 

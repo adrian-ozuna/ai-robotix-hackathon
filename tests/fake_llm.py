@@ -47,6 +47,12 @@ def reply_for(request: dict, prompt: str) -> str:
         return json.dumps({
             "mentions": [{"value_name": "claim", "value": "strong effect", "citation": cite}] if cite else [],
             "issues": [], "correction": "", "correction_citations": [], "status": "single_source"})
+    if "observation" in props:  # figure check
+        return json.dumps({"status": "consistent", "observation": "The figure shows it.", "values": []})
+    if "overview" in props:  # collection summary
+        return json.dumps({"overview": "Two unrelated papers.", "shared_data": [], "conflicts": [],
+                           "further_evidence": [{"text": "Share the code.", "paper_ids": [],
+                                                 "claims": [], "citations": []}]})
     if "recommendation" in props:  # judge
         return json.dumps({
             "claims": [{"claim_id": i, "verdict": "Verified", "wording": "supported",
@@ -54,7 +60,8 @@ def reply_for(request: dict, prompt: str) -> str:
             "data_code_checks": [], "reporting_gaps": [],
             "missing_information": [{"text": "No code supplied.", "citations": []}],
             "questions": ["Can you share the code?"], "recommendation": "Minor revision",
-            "confidence": "low", "recommendation_rationale": "Little could be checked."})
+            "confidence": "low", "recommendation_rationale": "Little could be checked.",
+            "rejected_reproductions": []})
     return understanding_reply(prompt)
 
 
@@ -110,5 +117,5 @@ class FakeAnthropic:
             return _Stream(default_tool_reply(request))
         content = request["messages"][0]["content"]
         if isinstance(content, list):
-            content = "\n\n".join(b["text"] for b in content)
+            content = "\n\n".join(b["text"] for b in content if b.get("type") == "text")
         return _Stream(message(reply_for(request, content), model=request["model"]))
