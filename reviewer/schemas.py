@@ -228,3 +228,84 @@ class Dossier(BaseModel):
     confidence: Confidence | None = None
     recommendation_rationale: str = ""
     errors: list[str] = Field(default_factory=list)
+
+
+# --- E5: plan, cross-check, judgment (specs o0q.1, o0q.2, o0q.4) ---------------------------
+
+from reviewer.checks.compare import Comparison  # noqa: E402
+
+CheckMethod = Literal["recompute", "cross_check", "figure_check", "not_assessable"]
+
+
+class ClaimPlan(BaseModel):
+    claim_id: str
+    method: CheckMethod
+    reason: str
+    data_ids: list[str] = Field(default_factory=list)
+
+
+class Plan(BaseModel):
+    """03_plan.json. Spec: ai-robotix-hackathon-o0q.1."""
+
+    items: list[ClaimPlan] = Field(default_factory=list)
+    refused: bool = False
+    refusal_category: str | None = None
+    notes: list[str] = Field(default_factory=list)
+
+    def for_claim(self, claim_id: str) -> ClaimPlan | None:
+        return next((p for p in self.items if p.claim_id == claim_id), None)
+
+
+class Mention(BaseModel):
+    value_name: str
+    value: str
+    citation: Citation
+
+
+class ConsistencyIssue(BaseModel):
+    text: str
+    citations: list[Citation] = Field(default_factory=list)
+    source: Literal["model", "comparator"] = "model"
+
+
+class CrossCheck(BaseModel):
+    claim_id: str
+    status: Literal["consistent", "inconsistent", "single_source", "not_checked"]
+    mentions: list[Mention] = Field(default_factory=list)
+    comparisons: list[Comparison] = Field(default_factory=list)
+    issues: list[ConsistencyIssue] = Field(default_factory=list)
+    correction: str = ""
+    correction_citations: list[Citation] = Field(default_factory=list)
+    notes: list[str] = Field(default_factory=list)
+
+
+class CrossChecks(BaseModel):
+    """04_crosscheck.json. Spec: ai-robotix-hackathon-o0q.2."""
+
+    items: list[CrossCheck] = Field(default_factory=list)
+
+    def for_claim(self, claim_id: str) -> CrossCheck | None:
+        return next((c for c in self.items if c.claim_id == claim_id), None)
+
+
+class JudgedClaim(BaseModel):
+    claim_id: str
+    verdict: Verdict
+    rationale: str
+    citations: list[Citation] = Field(default_factory=list)
+
+
+class Judgment(BaseModel):
+    """05_judgment.json. Spec: ai-robotix-hackathon-o0q.4."""
+
+    claims: list[JudgedClaim] = Field(default_factory=list)
+    data_code_checks: list[DataCheck] = Field(default_factory=list)
+    reporting_gaps: list[Finding] = Field(default_factory=list)
+    missing_information: list[Finding] = Field(default_factory=list)
+    questions: list[str] = Field(default_factory=list)
+    recommendation: Recommendation | None = None
+    confidence: Confidence | None = None
+    recommendation_rationale: str = ""
+    refused: bool = False
+    refusal_category: str | None = None
+    notes: list[str] = Field(default_factory=list)
