@@ -55,3 +55,14 @@ def test_ci_mismatch():
 
 def test_unparsable():
     assert compare("none", "0.5").status == "not_comparable"
+
+
+def test_flattened_superscript_powers():
+    for t in ("P < 10−77", "P < 10-77", "10⁻⁷⁷"):
+        v = parse_value(t)
+        assert v.value == 1e-77, t
+    assert parse_value("P < 10−77").op == "<"
+    assert parse_value("10–20").value == 10.0  # an en-dash range is not a power
+    assert parse_value("1.2×10−5").value == 1.2e-05
+    assert compare("P < 10−77", "4.39e-77").status == "mismatch"
+    assert compare("P < 10−77", "4e-80").status == "match"

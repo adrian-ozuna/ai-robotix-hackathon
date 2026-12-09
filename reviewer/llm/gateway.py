@@ -8,6 +8,7 @@ Specs: specs/ai-robotix-hackathon-2s4.1-llm-gateway.md (client, routing, structu
 
 from __future__ import annotations
 
+import copy
 import logging
 import threading
 from datetime import datetime, timezone
@@ -259,6 +260,89 @@ class Gateway:
             except ValidationError as e:
                 error = error or e
         raise LlmError(f"invalid structured output ({stage}, {result.model}): {error}") from error
+
+
+    # --- tool-use turns (spec: ai-robotix-hackathon-het.3) -----------------------------------
+
+    def turn(self, *, stage: str, tier: Tier, system: str, messages: list[dict],
+             tools: list[dict], max_tokens: int = 16000, effort: str | None = None,
+             meter: UsageMeter | None = None) -> TurnResult:
+        """One turn of a manual tool loop. History is never modified."""
+        model = self.model_for(tier)
+        msgs = copy.deepcopy(messages)
+        if self.config.prompt_cache and msgs:
+            last = msgs[-1]
+            if isinstance(last.get("content"), str):
+                last["content"] = [{"type": "text", "text": last["content"]}]
+            if last.get("content"):
+                last["content"][-1]["cache_control"] = {"type": "ephemeral"}
+        sys_block: dict = {"type": "text", "text": system}
+        if self.config.prompt_cache:
+            sys_block["cache_control"] = {"type": "ephemeral"}
+        request = dict(
+            max_tokens=max_tokens, system=[sys_block], messages=msgs, tools=tools,
+            tool_choice={"type": "auto"},
+            output_config={"effort": effort or self.effort_for(tier)},
+        )
+        key = None
+        if self.cache is not None:
+            key = ResponseCache.key({"v": CACHE_VERSION, "kind": "turn", "model": model, **request})
+            entry = self.cache.get(key)
+            if entry is not None and isinstance(entry.get("content"), list):
+                call = LlmCall(stage=stage, model=entry.get("model", model), cached_locally=True)
+                if meter is not None:
+                    meter.record(call)
+                return TurnResult(entry["content"], entry.get("stop_reason"),
+                                  entry.get("model", model), False, None, 0)
+        try:
+            with self.limiter, self.client.beta.messages.stream(model=model, **request) as stream:
+                response = stream.get_final_message()
+        except anthropic.APIError as e:
+            raise LlmError(f"{type(e).__name__}: {e}") from e
+        except TypeError as e:
+            if "authentication" not in str(e):
+                raise
+            raise LlmError(f"no Anthropic credential: set ANTHROPIC_API_KEY or run `ant auth login` ({e})") from e
+        calls = _usage_calls(stage, response)
+        for c in calls:
+            if meter is not None:
+                meter.record(c)
+        refused = response.stop_reason == "refusal"
+        content = [_block_dict(b) for b in response.content]
+        result = TurnResult(content, response.stop_reason, response.model, refused,
+                            calls[-1].refusal_category if refused else None,
+                            int(_get(_get(response, "usage"), "output_tokens", 0)))
+        if refused:
+            log.warning("refusal: stage=%s model=%s category=%s", stage, model, result.refusal_category)
+        elif key is not None and response.stop_reason in ("tool_use", "end_turn"):
+            self.cache.put(key, {
+                "model": response.model, "stop_reason": response.stop_reason, "content": content,
+                "created_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            })
+        return result
+
+
+@dataclass
+class TurnResult:
+    content: list[dict]
+    stop_reason: str | None
+    model: str
+    refused: bool
+    refusal_category: str | None
+    output_tokens: int
+
+
+def _block_dict(block: Any) -> dict:
+    """An SDK content block as a plain dict without null fields (to replay in history)."""
+    if isinstance(block, dict):
+        return {k: v for k, v in block.items() if v is not None}
+    fn = getattr(block, "to_dict", None)
+    if callable(fn):
+        try:
+            return fn(exclude_none=True)
+        except TypeError:
+            pass
+    return {k: v for k, v in vars(block).items() if v is not None and not k.startswith("_")}
 
 
 _lock = threading.Lock()

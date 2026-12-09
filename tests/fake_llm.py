@@ -58,6 +58,22 @@ def reply_for(request: dict, prompt: str) -> str:
     return understanding_reply(prompt)
 
 
+def tool_message(name, input, id="tu_1", model="claude-opus-5-5", stop="tool_use"):
+    """An assistant turn calling one tool (for the reproduction agent loop)."""
+    return SimpleNamespace(
+        model=model, stop_reason=stop, stop_details=None,
+        content=[SimpleNamespace(type="tool_use", id=id, name=name, input=input)],
+        usage=SimpleNamespace(input_tokens=1000, output_tokens=200, iterations=None,
+                              cache_read_input_tokens=0, cache_creation_input_tokens=0),
+    )
+
+
+def default_tool_reply(request):
+    """Default reproduction agent turn: give up cleanly."""
+    return tool_message("submit_result", {"status": "could_not_run", "summary": "Fake model.",
+                                          "values": [], "script": ""}, model=request["model"])
+
+
 class _Stream:
     def __init__(self, response):
         self.response = response
@@ -90,6 +106,8 @@ class FakeAnthropic:
             if callable(item):
                 item = item(request)
             return _Stream(item)
+        if "tools" in request:
+            return _Stream(default_tool_reply(request))
         content = request["messages"][0]["content"]
         if isinstance(content, list):
             content = "\n\n".join(b["text"] for b in content)

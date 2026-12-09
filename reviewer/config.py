@@ -28,6 +28,8 @@ class Config:
     cache_dir: Path = Path("cache")         # REVIEWER_CACHE_DIR: local response cache etc.
     llm_cache: bool = True                  # LLM_CACHE: reuse saved answers to identical requests
     prompt_cache: bool = True               # PROMPT_CACHE: cache_control on the paper context block
+    repro_effort: str = "medium"            # REPRO_EFFORT: reproduction agent (strong model)
+    repro_max_claims: int = 10              # REPRO_MAX_CLAIMS: recompute claims attempted per paper
 
 
 # field name -> environment variable
@@ -44,6 +46,8 @@ ENV_VARS: dict[str, str] = {
     "cache_dir": "REVIEWER_CACHE_DIR",
     "llm_cache": "LLM_CACHE",
     "prompt_cache": "PROMPT_CACHE",
+    "repro_effort": "REPRO_EFFORT",
+    "repro_max_claims": "REPRO_MAX_CLAIMS",
 }
 
 

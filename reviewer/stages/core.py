@@ -1,9 +1,10 @@
-"""Pipeline stages: ingest -> understand -> plan -> crosscheck -> judge -> dossier -> render.
+"""Pipeline stages: ingest -> understand -> plan -> reproduce -> crosscheck -> judge -> dossier -> render.
 
 Specs: specs/ai-robotix-hackathon-26p.1-stage-runner.md (section "Step-2 stages")
        specs/ai-robotix-hackathon-2s4.5-understand.md (understand stage, dossier summary/claims)
        specs/ai-robotix-hackathon-9lz.2-verification-gate.md (gate inside the dossier stage)
        specs/ai-robotix-hackathon-o0q.{1,2,4}-*.md (plan, cross-check, judge; dossier sections 3-7)
+       specs/ai-robotix-hackathon-het.{3,4}-*.md (reproduce stage; repro chunks in the store)
 """
 
 from __future__ import annotations
@@ -16,7 +17,10 @@ import pymupdf
 from reviewer.evidence.store import STORE_FILENAME, EvidenceStore, build_store
 from reviewer.pipeline import DOSSIER_JSON, DOSSIER_MD, Stage, StageContext, stage_error_lines
 from reviewer.render.render import atomic_write, render_markdown
-from reviewer.schemas import ClaimAssessment, CrossChecks, Dossier, Judgment, Plan, Understanding
+from reviewer.checks.reproduce import REPRODUCE_FILENAME, full_store, load_repro, reproduce
+from reviewer.schemas import (
+    ClaimAssessment, CrossChecks, Dossier, Judgment, Plan, Understanding,
+)
 from reviewer.stages.crosscheck import crosscheck
 from reviewer.stages.judge import judge
 from reviewer.stages.plan import plan
@@ -83,7 +87,7 @@ def _apply_judgment(dossier: Dossier, j: Judgment) -> None:
 
 
 def assemble_dossier(ctx: StageContext) -> Dossier:
-    store = ctx.load_store()
+    store = full_store(ctx)
     errors = [f"ingest: {e}" for e in store.errors] if store else []
     dossier = Dossier(paper_id=ctx.paper_id, title=paper_title(ctx.paper_dir, store))
     if ctx.has("understand"):
@@ -94,6 +98,11 @@ def assemble_dossier(ctx: StageContext) -> Dossier:
         errors += [f"understand: {n}" for n in u.notes]
     if ctx.has("plan"):
         errors += [f"plan: {n}" for n in _load(ctx, "plan", Plan).notes]
+    repro = load_repro(ctx)
+    if repro is not None:
+        errors += [f"reproduce: {n}" for n in repro.notes]
+        for r in repro.items:
+            errors += [f"reproduce: {r.claim_id}: {n}" for n in r.notes]
     if ctx.has("crosscheck"):
         for x in _load(ctx, "crosscheck", CrossChecks).items:
             errors += [f"crosscheck: {x.claim_id}: {n}" for n in x.notes]
@@ -114,7 +123,7 @@ def render(ctx: StageContext) -> str:
     dossier = ctx.load_dossier()
     if dossier is None:
         raise RuntimeError("no dossier to render")
-    return render_markdown(dossier, ctx.load_store())
+    return render_markdown(dossier, full_store(ctx))
 
 
 STAGES: list[Stage] = [
@@ -123,12 +132,15 @@ STAGES: list[Stage] = [
           inputs=("ingest",), uses_llm=True),
     Stage(name="plan", output=PLAN_FILENAME, version="1", run=plan,
           inputs=("ingest", "understand"), uses_llm=True),
+    Stage(name="reproduce", output=REPRODUCE_FILENAME, version="3", run=reproduce,
+          inputs=("ingest", "understand", "plan"), uses_llm=True, tolerant=True),
     Stage(name="crosscheck", output=CROSSCHECK_FILENAME, version="1", run=crosscheck,
           inputs=("ingest", "understand", "plan"), uses_llm=True, tolerant=True),
-    Stage(name="judge", output=JUDGMENT_FILENAME, version="1", run=judge,
-          inputs=("ingest", "understand", "plan", "crosscheck"), uses_llm=True, tolerant=True),
-    Stage(name="dossier", output=DOSSIER_JSON, version="4", run=assemble_dossier,
-          inputs=("ingest", "understand", "plan", "crosscheck", "judge"), tolerant=True),
-    Stage(name="render", output=DOSSIER_MD, version="1", run=render,
-          inputs=("dossier", "ingest"), tolerant=True),
+    Stage(name="judge", output=JUDGMENT_FILENAME, version="3", run=judge,
+          inputs=("ingest", "understand", "plan", "reproduce", "crosscheck"), uses_llm=True,
+          tolerant=True),
+    Stage(name="dossier", output=DOSSIER_JSON, version="6", run=assemble_dossier,
+          inputs=("ingest", "understand", "plan", "reproduce", "crosscheck", "judge"), tolerant=True),
+    Stage(name="render", output=DOSSIER_MD, version="3", run=render,
+          inputs=("dossier", "ingest", "reproduce"), tolerant=True),
 ]

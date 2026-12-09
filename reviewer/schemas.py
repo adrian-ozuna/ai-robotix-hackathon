@@ -309,3 +309,41 @@ class Judgment(BaseModel):
     refused: bool = False
     refusal_category: str | None = None
     notes: list[str] = Field(default_factory=list)
+
+
+# --- E6: reproduction (specs het.3, het.4) --------------------------------------------------
+
+ReproStatus = Literal["match", "mismatch", "not_comparable", "could_not_run"]
+
+
+class ReproValue(BaseModel):
+    name: str
+    reported: str = ""
+    recomputed: str = ""
+    definition: Literal["as_reported", "different"] = "as_reported"  # spec het.6
+    definition_note: str = ""
+    comparison: Comparison | None = None
+
+
+class Reproduction(BaseModel):
+    claim_id: str
+    status: ReproStatus
+    summary: str = ""
+    values: list[ReproValue] = Field(default_factory=list)
+    script_id: str | None = None
+    output_id: str | None = None
+    tool_calls: int = 0
+    seconds: float = 0.0
+    refused: bool = False
+    notes: list[str] = Field(default_factory=list)
+
+
+class Reproductions(BaseModel):
+    """04_reproduce.json. Spec: ai-robotix-hackathon-het.3, het.4."""
+
+    items: list[Reproduction] = Field(default_factory=list)
+    chunks: list[Chunk] = Field(default_factory=list)
+    notes: list[str] = Field(default_factory=list)
+
+    def for_claim(self, claim_id: str) -> Reproduction | None:
+        return next((r for r in self.items if r.claim_id == claim_id), None)

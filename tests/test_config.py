@@ -43,8 +43,11 @@ def test_env_example_lists_every_variable():
 
 
 def test_no_other_env_reads_in_package():
-    # Only reviewer/config.py reads the environment.
+    # Only reviewer/config.py reads the environment. The sandbox passes PATH to the child, and
+    # the reproduction module only mentions os.environ["PAPER_DIR"] in code and prompts run
+    # inside the sandbox.
+    allowed = {"config.py", "python_runner.py", "reproduce.py"}
     for path in (ROOT / "reviewer").rglob("*.py"):
-        if path.name == "config.py":
+        if path.name in allowed:
             continue
         assert not re.search(r"os\.environ|getenv\(", path.read_text()), path

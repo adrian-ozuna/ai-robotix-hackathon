@@ -41,7 +41,7 @@ def compare(reported: str, observed: str | float) -> Comparison
 ```
 
 ## 4. Behavior
-**Parsing** (`parse_value`): normalize `−–—‐` → `-`, `·` between digits → `.`, `×`/`x` before `10` as multiplication; drop thousands commas (`1,234,567`). The primary value is the first number, optionally preceded by an operator (`<`, `≤`, `<=`, `>`, `≥`, `>=`, `=`; text like `P <` is skipped over). Forms: `12`, `-0.5`, `.05`, `1.2e-5`, `1.2 × 10^-5`, `1.2×10−5`, `10^-8`. `tolerance = 0.5 × 10^(exponent − decimals of the mantissa)`. `percent` when `%` directly follows the primary number (spaces allowed). CI: the first pair of numbers after the primary one joined by `-`, `to`, `,` or `;` (e.g. `(95% CI 0.886-0.916)`, `[1.2 to 3.4]`); a `95%` confidence level label is skipped. No number → `None`.
+**Parsing** (`parse_value`): normalize `−–—‐` → `-`, `·` between digits → `.`, `×`/`x` before `10` as multiplication; drop thousands commas (`1,234,567`). The primary value is the first number, optionally preceded by an operator (`<`, `≤`, `<=`, `>`, `≥`, `>=`, `=`; text like `P <` is skipped over). Forms: `12`, `-0.5`, `.05`, `1.2e-5`, `1.2 × 10^-5`, `1.2×10−5`, `10^-8`. Flattened superscripts (from PDF text): `10` followed by a Unicode minus `−` or superscript minus `⁻` and digits (`P < 10−77`, `10⁻⁷⁷`) is the power `10^-77`, and so is `10-77` with an ASCII hyphen directly after a comparison operator (`P < 10-77`). Ranges such as `10–20` (en dash) are unaffected. `tolerance = 0.5 × 10^(exponent − decimals of the mantissa)`. `percent` when `%` directly follows the primary number (spaces allowed). CI: the first pair of numbers after the primary one joined by `-`, `to`, `,` or `;` (e.g. `(95% CI 0.886-0.916)`, `[1.2 to 3.4]`); a `95%` confidence level label is skipped. No number → `None`.
 
 **Comparing** (`compare`): `observed` float → parsed as an exact value with the reported value's tolerance; string → parsed the same way as `reported`.
 1. Either side unparsable → `not_comparable` ("could not parse …").
@@ -60,7 +60,7 @@ def compare(reported: str, observed: str | float) -> Comparison
 ## 7. Test plan
 | Test file | Case | Expected |
 |---|---|---|
-| `tests/test_compare.py` | `parse_value` on `0.901 (95% CI 0.886-0.916)`, `P < 0.001`, `82%`, `1,234`, `1.2 × 10−5`, `3e-4`, `−0.5`, `0·05`, `n/a` | values, ops, tolerances, CI; `None` |
+| `tests/test_compare.py` | `parse_value` on `0.901 (95% CI 0.886-0.916)`, `P < 0.001`, `82%`, `1,234`, `1.2 × 10−5`, `3e-4`, `P < 10−77`, `10⁻⁸`, `P < 10-77`, `10–20`, `−0.5`, `0·05`, `n/a` | values, ops, tolerances, CI; `None` |
 | | `82%` vs `0.82`; `82%` vs `0.8249`; `82%` vs `0.83` | match; match; mismatch |
 | | `0.90` vs `0.901` (string) | match |
 | | `0.901` vs float `0.9016` | mismatch |
