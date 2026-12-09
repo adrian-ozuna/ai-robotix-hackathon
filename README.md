@@ -209,7 +209,49 @@ pytest
 
 The tests are fully offline: a fake model client replaces the API, so they need no key and cost nothing. Without the starter papers, 8 tests are skipped and the suite takes about 10 seconds. With `papers/` present it takes about 2 minutes.
 
-## 10. Credits
+## 10. Documented failure: a reproduction that measured the wrong quantity
+
+**Paper:** `04_Parsons_2008_Glioblastoma` (Parsons et al., *Science* 2008) · **Claim C6:** "The mutation frequency in the Discovery Screen was 1.5 mutations per Mb".
+
+### What the paper and data say
+The paper's rate counts **all 993 somatic mutations**, silent ones included, over the sequenced tumor DNA:
+- "The 993 somatic mutations … representing 1.51 mutations per Mb" (`paper.pdf#p2.b6`).
+- Table 1 lists "Synonymous 245" (`paper.pdf#p8.b2`).
+
+The supplied R data (`data/ParsonsGBM08.rda`) contains only the **748 nonsilent** Discovery mutations (993 − 245) and the coverage: 662 Mb sequenced, of which 509.6 Mb is "at risk" of a nonsilent change. So the paper's exact numerator cannot be counted from the files. The paper itself is consistent: 993 / 662 Mb = 1.50.
+
+### What the system got wrong
+**First run.**
+- The reproduction agent computed 748 / 662 Mb and printed `RESULT mutation_frequency_discovery_per_Mb = 1.13` (`repro:code/C6.out.txt`).
+- Its own summary explained that the paper counts silent mutations and the data does not. It still submitted 1.13 under the paper's value name.
+- Code compared 1.13 with 1.5, found a **mismatch**, and the dossier listed the check as **failed**: a data check that reads as "the paper is wrong".
+- The judge read the agent's summary and gave **Cannot be assessed**: "the mismatch comes from the reproduction's definition, not the paper". So the dossier contradicted itself.
+
+### Why it happened
+- **The agent–code contract had no way to say "this is a related quantity, not the paper's".** The agent attaches a reported value to each recomputed value, and code compares them mechanically.
+- **The comparator only sees two numbers and a name.** It cannot tell "the paper is wrong" from "we measured something else".
+- **The judge couldn't fix the label.** Data checks from reproductions are produced by code, so the judge's correct reading could change the verdict but not relabel the check.
+
+### What we changed, and what happened next
+1. **A definition flag (spec het.6).** Each recomputed value is now marked `as_reported` or `different`, with a note, and only `as_reported` values are compared.
+   - **Rerun:** C6 came back as `different` (1.13, "counts only nonsilent mutations"), and the check became "could not run". Fixed.
+   - **New problem:** on claim C8 the agent then flagged *everything* as different, including pathway fractions where the paper states its denominator (n = 22). That hid a real one-tumor discrepancy behind "not comparable".
+2. **"Use the paper's stated definition" (spec het.7).** If the paper states the denominator, compute it that way and mark it `as_reported`.
+   - **Rerun:** C8 now compares over 22 tumors and shows the discrepancies (TP53 59% vs 64%, RB1 73% vs 68%, PI3K/PTEN 50% vs 50%). The judge traced them to a 23rd sample in the data, not in the paper's table.
+   - **New problem on C6:** the agent now divided the 748 nonsilent mutations by the 509.6 Mb at-risk coverage, got **1.47**, and marked it `as_reported`. Code called it a **match** with 1.5, and the dossier listed the check as **verified**. The agent's own summary said "the match partly rests on that choice" of denominator. The judge again gave Cannot be assessed, noting the different definition, so the dossier contradicted itself in the opposite direction.
+3. **The judge can reject a reproduction (spec het.8).** The judge sees the paper, the claim and the agent's explanation together. It now returns a structured list of reproductions that compared a different quantity, and code then marks those checks "Not counted as a check: the reproduction measured a different quantity (…)" instead of verified or failed. It is covered by offline tests.
+   - **Live rerun of the judge on the same reproductions:** C6 is rejected ("divided 748 nonsilent mutations by at-risk bases, whereas the paper's 1.5/Mb is 993 total mutations per Mb sequenced"), and its check now reads "Not counted as a check". The dossier no longer contradicts itself. Verdict: Cannot be assessed; 61/61 citations verified.
+   - **The judge also rejected C8 and C9.** Both recounts include a 23rd sample (BR28P) that is in the data but not in the paper's 22-tumor table. That is a defensible reason, but it moves the C8 discrepancy (TP53 59% vs 64%) out of the failed checks and into the rationale, where it is still stated. This is the same trade-off as step 1, now made by the component that sees the full context.
+
+### Lesson
+- **A numeric match is not evidence that the same quantity was measured.** A self-reported "same definition" flag is fragile: each prompt change moved the error rather than removing it, from false "failed" to false "not comparable" to false "verified".
+- **What held throughout was the design.**
+  - Code computes and compares.
+  - The judge defaults to "Cannot be assessed" and checks the reproduction's method before calling a mismatch a contradiction.
+  - Every number is traceable: `code/C6.py` reruns with `PAPER_DIR=<paper folder> python C6.py`, and its RESULT line is a verified citation.
+- **No run ever reported this claim as Contradicted.** The final fix gives the decision about *what was measured* to the component that sees all the context, and leaves the arithmetic to code.
+
+## 11. Credits
 
 - Built with the Anthropic Python SDK and Claude models.
 - Libraries:
