@@ -170,6 +170,14 @@ code    code     fast model   fast   strong agent  fast + code  strong     stron
 
 These are estimates from development runs on the five starter papers (December 2026, list prices), for a fresh run with an empty cache. They vary with the number of claims and data files.
 
+**Measured fresh run** (clean clone, empty cache), on `03_Strittmatter_1993_APOE_Alzheimers` (6 claims, 2 reproduced, 2 figure checks): **$0.46, 2 min 15 s, 18 API calls.** By stage:
+- judge: $0.26 and 62 s;
+- reproduce: $0.15 and 31 s;
+- figures: $0.03 and 11 s;
+- crosscheck, plan and understand together: $0.02 and 28 s.
+
+The other estimates below come from the development runs.
+
 | | Time | API cost |
 |---|---|---|
 | One paper | about 3–6 minutes | about $0.40–1.20 (median about $0.80) |
@@ -199,7 +207,7 @@ pip install -e ".[dev]"
 pytest
 ```
 
-The tests are fully offline: a fake model client replaces the API, so they need no key and cost nothing. They take about 2 minutes. Tests that use the starter papers are skipped when `papers/` is absent.
+The tests are fully offline: a fake model client replaces the API, so they need no key and cost nothing. Without the starter papers, 8 tests are skipped and the suite takes about 10 seconds. With `papers/` present it takes about 2 minutes.
 
 ## 10. Credits
 
