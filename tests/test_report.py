@@ -20,7 +20,7 @@ def test_meter_threads():
         t.join()
     tot = meter.totals()
     assert tot.calls == 100 and tot.input_tokens == 1000 and tot.output_tokens == 200
-    assert abs(tot.cost_usd - 1.0) < 1e-9 and tot.refusals == 1
+    assert abs(tot.cost_usd - 1.0) < 1e-9 and tot.refusals == 1 and sum(tot.refusals_by.values()) == 1
     assert tot.models == ["m-a", "m-b"]
     by = meter.by_stage()
     assert list(by) == ["judge", "understand"]

@@ -1,7 +1,8 @@
-"""Step-2 stages: ingest -> dossier -> render.
+"""Pipeline stages: ingest -> understand -> dossier -> render.
 
-Spec: specs/ai-robotix-hackathon-26p.1-stage-runner.md (section "Step-2 stages")
-Later epics insert stages (understand, plan, checks, judge, verify) before "dossier".
+Specs: specs/ai-robotix-hackathon-26p.1-stage-runner.md (section "Step-2 stages")
+       specs/ai-robotix-hackathon-2s4.5-understand.md (understand stage, dossier summary/claims)
+Later epics insert stages (plan, checks, judge, verify) before "dossier".
 """
 
 from __future__ import annotations
@@ -14,7 +15,10 @@ import pymupdf
 from reviewer.evidence.store import STORE_FILENAME, EvidenceStore, build_store
 from reviewer.pipeline import DOSSIER_JSON, DOSSIER_MD, Stage, StageContext, stage_error_lines
 from reviewer.render.render import render_markdown
-from reviewer.schemas import Dossier
+from reviewer.schemas import ClaimAssessment, Dossier, Understanding
+from reviewer.stages.understand import understand
+
+CLAIMS_FILENAME = "02_claims.json"
 
 _HEADING_RE = re.compile(r"^#\s+(.+?)\s*#*\s*$")
 
@@ -54,8 +58,15 @@ def ingest(ctx: StageContext) -> EvidenceStore:
 def assemble_dossier(ctx: StageContext) -> Dossier:
     store = ctx.load_store()
     errors = [f"ingest: {e}" for e in store.errors] if store else []
-    errors += stage_error_lines(ctx.results)
-    return Dossier(paper_id=ctx.paper_id, title=paper_title(ctx.paper_dir, store), errors=errors)
+    dossier = Dossier(paper_id=ctx.paper_id, title=paper_title(ctx.paper_dir, store))
+    if ctx.has("understand"):
+        u = Understanding.model_validate_json(ctx.path("understand").read_text(encoding="utf-8"))
+        dossier.summary = u.summary
+        dossier.summary_citations = u.summary_citations
+        dossier.claims = [ClaimAssessment(claim=c, rationale="Not yet assessed.") for c in u.claims]
+        errors += [f"understand: {n}" for n in u.notes]
+    dossier.errors = errors + stage_error_lines(ctx.results)
+    return dossier
 
 
 def render(ctx: StageContext) -> str:
@@ -67,8 +78,10 @@ def render(ctx: StageContext) -> str:
 
 STAGES: list[Stage] = [
     Stage(name="ingest", output=STORE_FILENAME, version="1", run=ingest),
-    Stage(name="dossier", output=DOSSIER_JSON, version="1", run=assemble_dossier,
-          inputs=("ingest",), tolerant=True),
+    Stage(name="understand", output=CLAIMS_FILENAME, version="2", run=understand,
+          inputs=("ingest",), uses_llm=True),
+    Stage(name="dossier", output=DOSSIER_JSON, version="2", run=assemble_dossier,
+          inputs=("ingest", "understand"), tolerant=True),
     Stage(name="render", output=DOSSIER_MD, version="1", run=render,
           inputs=("dossier", "ingest"), tolerant=True),
 ]

@@ -34,3 +34,17 @@ def fake_paper(tmp_path):
     shutil.copy(FIXTURES / "analysis.R", root / "code/analysis.R")
     (root / "figure.png").write_bytes(b"\x89PNG\r\n")
     return root
+
+
+@pytest.fixture(autouse=True)
+def fake_llm(tmp_path_factory):
+    """No test reaches the API: the shared gateway uses an offline fake client."""
+    from fake_llm import FakeAnthropic
+
+    from reviewer.config import Config
+    from reviewer.llm.gateway import Gateway, set_gateway
+
+    client = FakeAnthropic()
+    set_gateway(Gateway(Config(cache_dir=tmp_path_factory.mktemp("cache")), client=client))
+    yield client
+    set_gateway(None)

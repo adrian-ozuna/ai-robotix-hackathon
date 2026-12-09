@@ -152,10 +152,35 @@ class Verdict(str, Enum):
     CANNOT_BE_ASSESSED = "Cannot be assessed"
 
 
+ClaimType = Literal[
+    "quantitative", "comparative", "associative", "causal", "descriptive", "methodological"
+]
+
+
+class ReportedValue(BaseModel):
+    """A value the paper reports for a claim, copied as written."""
+
+    name: str = Field(description="What the value measures")
+    value: str = Field(description="The value exactly as written in the paper")
+
+
 class Claim(BaseModel):
     id: str = Field(description='Claim ID such as "C1"')
     text: str
     citations: list[Citation] = Field(default_factory=list)
+    claim_type: ClaimType | None = None
+    reported_values: list[ReportedValue] = Field(default_factory=list)
+
+
+class Understanding(BaseModel):
+    """Output of the understand stage (02_claims.json). Spec: ai-robotix-hackathon-2s4.5."""
+
+    summary: str = ""
+    summary_citations: list[Citation] = Field(default_factory=list)
+    claims: list[Claim] = Field(default_factory=list)
+    refused: bool = False
+    refusal_category: str | None = None
+    notes: list[str] = Field(default_factory=list)
 
 
 class Finding(BaseModel):
