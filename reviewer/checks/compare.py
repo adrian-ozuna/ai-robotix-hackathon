@@ -44,8 +44,16 @@ class Comparison(BaseModel):
     note: str = ""
 
 
+_SUPER = str.maketrans("⁰¹²³⁴⁵⁶⁷⁸⁹", "0123456789")
+
+
 def _prep(text: str) -> str:
-    t = text.translate(str.maketrans({c: "-" for c in "−–—‐‑"}))
+    # flattened superscript powers of ten: "10−77" (U+2212), "10⁻⁷⁷", "< 10-77"
+    t = re.sub(r"(?<![\d.])10\s*⁻\s*([⁰¹²³⁴⁵⁶⁷⁸⁹]+)",
+               lambda m: "10^-" + m.group(1).translate(_SUPER), text)
+    t = re.sub(r"(?<![\d.])10\s*[−⁻]\s*(\d+)", r"10^-\1", t)
+    t = re.sub(r"([<>=≤≥]\s*)10-(\d+)\b", r"\g<1>10^-\2", t)
+    t = t.translate(str.maketrans({c: "-" for c in "−–—‐‑"}))
     t = t.replace("≤", "<=").replace("≥", ">=").replace("×", "x").replace(" ", " ")
     t = re.sub(r"(?<=\d)·(?=\d)", ".", t)
     t = re.sub(r"(?<=\d),(?=\d{3}(?!\d))", "", t)  # thousands separators (repeat-safe)
