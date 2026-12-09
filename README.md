@@ -168,7 +168,7 @@ code    code     fast model   fast   strong agent  fast + code  strong     stron
 
 ## 6. Time and cost
 
-These are estimates from development runs on the five starter papers (December 2026, list prices), for a fresh run with an empty cache. They vary with the number of claims and data files.
+Costs are for a fresh run with an empty cache, at Anthropic list prices (December 2026). They grow with the number of claims that can be recomputed and the size of the paper.
 
 **Measured fresh run** (clean clone, empty cache), on `03_Strittmatter_1993_APOE_Alzheimers` (6 claims, 2 reproduced, 2 figure checks): **$0.46, 2 min 15 s, 18 API calls.** By stage:
 - judge: $0.26 and 62 s;
@@ -176,14 +176,19 @@ These are estimates from development runs on the five starter papers (December 2
 - figures: $0.03 and 11 s;
 - crosscheck, plan and understand together: $0.02 and 28 s.
 
-The other estimates below come from the development runs.
+**Per paper**, assembled from live stage measurements on 2026-12-09 at list prices. APOE was measured end to end. For the other papers, each stage's latest live run is added up, with the fast-model stages estimated where not measured. Measured costs come from `run.json`; times are approximate.
 
-| | Time | API cost |
-|---|---|---|
-| One paper | about 3–6 minutes | about $0.40–1.20 (median about $0.80) |
-| Starter collection (5 papers, `--jobs 3`) | about 10–15 minutes | about $4 |
+| Paper | Recomputed claims | Figure checks | API cost | Time |
+|---|---|---|---|---|
+| 01 Meigs 2008 | 4 | 0 | ≈ $0.52 | ≈ 2 min |
+| 02 Cohen 2018 | 6 | 3 | ≈ $0.77 | ≈ 3.5 min (incl. ~1 min downloading the cited GitHub repository) |
+| 03 Strittmatter 1993 | 2 | 2 | **$0.46 (measured)** | **2 min 15 s (measured)** |
+| 04 Parsons 2008 | 5 | 1 | ≈ $0.95 | ≈ 4 min |
+| 05 Mathys 2019 | 10 | 3 | ≈ $1.29 | ≈ 5.5 min |
+| Collection summary | | | $0.14 (measured) | ≈ 1 min |
+| **Starter collection** | | | **≈ $4.1 (≈ $0.80 per paper)** | **≈ 9–12 min** with `--jobs 3` |
 
-Most of the cost is the reproduction agent (about $0.06 per recomputed claim) and the judge (about $0.25–0.45 per paper). The fast-model stages cost a few cents per paper. Figure checks cost about $0.015 each, and the collection summary about $0.15. `run.json` in each paper folder reports the exact tokens, cost and time per stage. Cached reruns are free.
+Most of the cost is the judge (one Opus call, $0.26–0.47 per paper) and the reproduction agent (about $0.06–0.08 per recomputed claim, at most 10 claims per paper). The fast-model stages cost a few cents per paper. Figure checks cost about $0.015 each, and the collection summary about $0.15. `run.json` in each paper folder reports the exact tokens, cost and time per stage. Cached reruns are free.
 
 ## 7. Limitations
 
