@@ -87,7 +87,7 @@ def detect_sources(stores: dict[str, EvidenceStore]) -> list[DataSource]:
 
     for pid, store in stores.items():
         for chunk in store.chunks:
-            if chunk.meta.get("source") == "reproduction":
+            if chunk.meta.get("source") == "reproduction" or chunk.location.file.startswith("ext/"):
                 continue
             text = chunk.text
             for label, pat in _ACCESSIONS:

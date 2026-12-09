@@ -18,6 +18,7 @@ from reviewer.evidence.store import STORE_FILENAME, EvidenceStore, build_store
 from reviewer.pipeline import DOSSIER_JSON, DOSSIER_MD, Stage, StageContext, stage_error_lines
 from reviewer.render.render import atomic_write, render_markdown
 from reviewer.checks.figures import FIGURES_FILENAME, figures
+from reviewer.fetch.fetch import EXT_DIR, FETCH_FILENAME, fetch, load_fetch
 from reviewer.checks.reproduce import REPRODUCE_FILENAME, full_store, load_repro, reproduce
 from reviewer.schemas import (
     ClaimAssessment, CrossChecks, Dossier, Judgment, Plan, Understanding,
@@ -65,7 +66,27 @@ def paper_title(paper_dir: Path, store: EvidenceStore | None) -> str | None:
 
 
 def ingest(ctx: StageContext) -> EvidenceStore:
-    return build_store(ctx.paper_dir)
+    store = build_store(ctx.paper_dir)
+    ext = ctx.out_dir / EXT_DIR
+    if ext.is_dir() and any(ext.iterdir()):  # spec 8en.3: files fetched from cited resources
+        add_fetched(store, build_store(ext))
+    return store
+
+
+def add_fetched(store: EvidenceStore, ext_store: EvidenceStore) -> None:
+    """Append the fetched files' chunks under ext/ with recomputed IDs."""
+    seen = {c.id for c in store.chunks}
+    for rec in ext_store.files:
+        rec.path = f"{EXT_DIR}/{rec.path}"
+        store.files.append(rec)
+    for c in ext_store.chunks:
+        c.location.file = f"{EXT_DIR}/{c.location.file}"
+        c.id = c.location.to_id()
+        c.meta["source"] = "fetched"
+        if c.id not in seen:
+            seen.add(c.id)
+            store.chunks.append(c)
+    store.errors.extend(f"{EXT_DIR}/{e}" for e in ext_store.errors)
 
 
 def _load(ctx: StageContext, stage: str, model):
@@ -90,6 +111,13 @@ def _apply_judgment(dossier: Dossier, j: Judgment) -> None:
 def assemble_dossier(ctx: StageContext) -> Dossier:
     store = full_store(ctx)
     errors = [f"ingest: {e}" for e in store.errors] if store else []
+    fr = load_fetch(ctx.out_dir) if ctx.has("fetch") else None
+    for it in (fr.items if fr else []):
+        if it.status == "downloaded":
+            errors.append(f"fetch: {it.source}: downloaded {len(it.files)} file(s) under ext/"
+                          + (f" ({it.reason})" if it.reason else ""))
+        elif it.status in ("controlled_access", "blocked", "failed", "disabled"):
+            errors.append(f"fetch: {it.source}: {it.status.replace('_', ' ')}: {it.reason}")
     dossier = Dossier(paper_id=ctx.paper_id, title=paper_title(ctx.paper_dir, store))
     if ctx.has("understand"):
         u = Understanding.model_validate_json(ctx.path("understand").read_text(encoding="utf-8"))
@@ -128,7 +156,9 @@ def render(ctx: StageContext) -> str:
 
 
 STAGES: list[Stage] = [
-    Stage(name="ingest", output=STORE_FILENAME, version="1", run=ingest),
+    Stage(name="fetch", output=FETCH_FILENAME, version="1", run=fetch, tolerant=True),
+    Stage(name="ingest", output=STORE_FILENAME, version="2", run=ingest, inputs=("fetch",),
+          tolerant=True),
     Stage(name="understand", output=CLAIMS_FILENAME, version="2", run=understand,
           inputs=("ingest",), uses_llm=True),
     Stage(name="plan", output=PLAN_FILENAME, version="1", run=plan,
@@ -143,8 +173,9 @@ STAGES: list[Stage] = [
     Stage(name="judge", output=JUDGMENT_FILENAME, version="5", run=judge,
           inputs=("ingest", "understand", "plan", "reproduce", "crosscheck", "figures"),
           uses_llm=True, tolerant=True),
-    Stage(name="dossier", output=DOSSIER_JSON, version="8", run=assemble_dossier,
-          inputs=("ingest", "understand", "plan", "reproduce", "crosscheck", "figures", "judge"),
+    Stage(name="dossier", output=DOSSIER_JSON, version="9", run=assemble_dossier,
+          inputs=("fetch", "ingest", "understand", "plan", "reproduce", "crosscheck", "figures",
+                  "judge"),
           tolerant=True),
     Stage(name="render", output=DOSSIER_MD, version="3", run=render,
           inputs=("dossier", "ingest", "reproduce"), tolerant=True),

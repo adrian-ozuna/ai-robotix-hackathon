@@ -63,7 +63,8 @@ TOOLS: list[dict] = [
           "For .rda files, lists the objects.",
           {"file": {"type": "string"}, "sheet": {"type": "string"}}),
     _tool("run_python",
-          "Run a Python script in a sandbox (no network). Read data from os.environ['PAPER_DIR']. "
+          "Run a Python script in a sandbox (no network). Read data from os.environ['PAPER_DIR']; "
+          "files listed under ext/ are in os.environ['EXT_DIR'] (path without 'ext/'). "
           "pandas, numpy, scipy, statsmodels, scikit-learn, lifelines, openpyxl, xlrd and pyreadr "
           "are available. Returns exit code, stdout and stderr.",
           {"code": {"type": "string"}}),
@@ -124,7 +125,7 @@ def finalize(claim_id: str, script: str, out_dir: Path, paper_dir: Path,
     """Rerun the submitted script from scratch; save it and its output if it succeeds."""
     full = script_header(claim_id) + script.rstrip() + "\n"
     run = run_python(full, Path(work_root) / claim_id / "final", paper_dir, name="final",
-                     timeout=RUN_TIMEOUT)
+                     timeout=RUN_TIMEOUT, ext_dir=Path(out_dir) / "ext")
     values = result_lines(run.stdout) if run.ok else {}
     if not run.ok or not values:
         return run, values, []
@@ -149,7 +150,9 @@ def _repair_id(eid: str, store: EvidenceStore) -> str:
 INSPECT = r'''
 import os, sys, pandas as pd
 pd.set_option("display.width", 200); pd.set_option("display.max_columns", 60)
-path = os.path.join(os.environ["PAPER_DIR"], {file!r}); sheet = {sheet!r}
+_f = {file!r}; sheet = {sheet!r}
+path = (os.path.join(os.environ["EXT_DIR"], _f[len("ext/"):]) if _f.startswith("ext/") and os.environ.get("EXT_DIR")
+        else os.path.join(os.environ["PAPER_DIR"], _f))
 ext = os.path.splitext(path)[1].lower()
 if ext in (".rda", ".rdata", ".rds"):
     import pyreadr
@@ -218,11 +221,13 @@ class _Agent:
         if file not in self.files:
             return f"Not a file in the paper folder: {file}. Files: {', '.join(sorted(self.files))}", True
         code = INSPECT.format(file=file, sheet=sheet)
-        r = run_python(code, self.workdir / "inspect", self.paper_dir, name="inspect", timeout=RUN_TIMEOUT)
+        r = run_python(code, self.workdir / "inspect", self.paper_dir, name="inspect", timeout=RUN_TIMEOUT,
+                       ext_dir=self.out_dir / "ext")
         return self._run_text(r), not r.ok
 
     def run(self, code: str) -> tuple[str, bool]:
-        r = run_python(code, self.workdir, self.paper_dir, name="step", timeout=RUN_TIMEOUT)
+        r = run_python(code, self.workdir, self.paper_dir, name="step", timeout=RUN_TIMEOUT,
+                       ext_dir=self.out_dir / "ext")
         return self._run_text(r), not r.ok
 
     @staticmethod
@@ -305,6 +310,9 @@ def first_message(claim: Claim, plan: ClaimPlan, store: EvidenceStore) -> str:
                 lines.append(f"  - about {c.meta.get('n_rows')} rows [{c.id}]")
             elif c.kind == "rdata":
                 lines.append(f"  - R object {c.location.obj}")
+    if any(f.path.startswith("ext/") for f in store.files):
+        lines += ["", "Files under ext/ were downloaded from public resources the paper cites; in scripts "
+                  "read them from os.environ['EXT_DIR'] (path without the 'ext/' prefix)."]
     lines += ["", "Spreadsheets may have title rows above the header: use inspect_table, which reports "
               "the header row to pass to pandas.", "",
               "Reproduce the claim's reported values from the data, following your instructions."]

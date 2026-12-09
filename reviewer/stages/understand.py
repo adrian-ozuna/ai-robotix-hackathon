@@ -69,8 +69,14 @@ def prompt_view(store: EvidenceStore) -> str:
     other: list[str] = []
     data: list[str] = []
     files = list(dict.fromkeys(c.location.file for c in store.chunks))
+    fetched: list[str] = []
     for f in files:
         if f == main:
+            continue
+        if f.startswith("ext/"):  # spec 8en.3: fetched files are listed, not shown
+            if len(fetched) < MAX_FETCHED_LINES:
+                chunks = store.chunks_for(f)
+                fetched.append(f"- {f} ({chunks[0].kind}, {len(chunks)} chunk(s)) [{chunks[0].id}]")
             continue
         chunks = store.chunks_for(f)
         docs = [c for c in chunks if c.kind in ("text", "table_caption", "figure_caption", "text_file")]
@@ -88,9 +94,12 @@ def prompt_view(store: EvidenceStore) -> str:
         sections.append("## Other documents\n\n" + "\n".join(other))
     if data:
         sections.append("## Data files\n\n" + "\n".join(data))
+    if fetched:
+        sections.append("## Files fetched from resources the paper cites\n\n" + "\n".join(fetched))
     return "\n\n".join(sections)
 
 
+MAX_FETCHED_LINES = 80
 _SENTENCE_END = re.compile(r"[.!?][\"')\]]?$")
 
 

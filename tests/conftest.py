@@ -45,6 +45,6 @@ def fake_llm(tmp_path_factory):
     from reviewer.llm.gateway import Gateway, set_gateway
 
     client = FakeAnthropic()
-    set_gateway(Gateway(Config(cache_dir=tmp_path_factory.mktemp("cache")), client=client))
+    set_gateway(Gateway(Config(cache_dir=tmp_path_factory.mktemp("cache"), fetch=False), client=client))
     yield client
     set_gateway(None)

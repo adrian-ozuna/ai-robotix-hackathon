@@ -30,6 +30,7 @@ class Config:
     prompt_cache: bool = True               # PROMPT_CACHE: cache_control on the paper context block
     repro_effort: str = "medium"            # REPRO_EFFORT: reproduction agent (strong model)
     repro_max_claims: int = 10              # REPRO_MAX_CLAIMS: recompute claims attempted per paper
+    fetch: bool = True                      # FETCH: download public resources the paper cites
 
 
 # field name -> environment variable
@@ -48,6 +49,7 @@ ENV_VARS: dict[str, str] = {
     "prompt_cache": "PROMPT_CACHE",
     "repro_effort": "REPRO_EFFORT",
     "repro_max_claims": "REPRO_MAX_CLAIMS",
+    "fetch": "FETCH",
 }
 
 
