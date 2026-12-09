@@ -1,29 +1,6 @@
-import shutil
-from pathlib import Path
-
-import pymupdf
 import pytest
 
 from reviewer.evidence.store import STORE_FILENAME, EvidenceStore, build_and_save, build_store
-
-FIXTURES = Path(__file__).parent / "fixtures"
-
-
-@pytest.fixture
-def fake_paper(tmp_path):
-    root = tmp_path / "fake_paper"
-    (root / "data").mkdir(parents=True)
-    (root / "code").mkdir()
-    doc = pymupdf.open()
-    page = doc.new_page()
-    page.insert_text((72, 72), "We observed a strong effect (n = 40).")
-    page.insert_text((72, 300), "Table 1. Summary of results")
-    doc.save(root / "paper.pdf")
-    (root / "README.md").write_text("# Fake paper\nData in data/.\n")
-    (root / "data/results.csv").write_text("group,n\nA,20\nB,20\n")
-    shutil.copy(FIXTURES / "analysis.R", root / "code/analysis.R")
-    (root / "figure.png").write_bytes(b"\x89PNG\r\n")
-    return root
 
 
 def test_build_fake_paper(fake_paper):

@@ -1,0 +1,95 @@
+{#- Dossier Markdown. Spec: specs/ai-robotix-hackathon-26p.2-renderer.md -#}
+# Review dossier: {{ title }}
+
+Paper ID: `{{ paper_id }}`
+
+## 1. Summary
+
+{{ summary or "_No summary available._" }}
+{% if summary_citations %}
+
+Sources:
+{% for c in summary_citations %}
+- {{ c }}
+{% endfor %}
+{% endif %}
+
+## 2. Main claims
+
+{% for a in claims %}
+- **{{ a.id }}.** {{ a.text }}
+{% else %}
+_No claims were extracted._
+{% endfor %}
+
+## 3. Evidence check
+
+{% for a in claims %}
+**{{ a.id }} — {{ a.verdict }}.**{{ (" " ~ a.rationale) if a.rationale else "" }}
+
+{% if a.citations %}
+{% for c in a.citations %}
+- {{ c }}
+{% endfor %}
+
+{% endif %}
+{% else %}
+_No claims to assess._
+
+{% endfor %}
+## 4. Data and code check
+
+{% if not has_checks %}
+_No data or code checks were run._
+
+{% else %}
+{% for label, items in checks %}
+### {{ label }}
+
+{% for item in items %}
+- {{ item.text }}
+{% for c in item.citations %}
+  - {{ c }}
+{% endfor %}
+{% else %}
+_None._
+{% endfor %}
+
+{% endfor %}
+{% endif %}
+## 5. Reporting gaps
+
+{% for label, items in gaps %}
+### {{ label }}
+
+{% for item in items %}
+- {{ item.text }}
+{% for c in item.citations %}
+  - {{ c }}
+{% endfor %}
+{% else %}
+_None identified._
+{% endfor %}
+
+{% endfor %}
+## 6. Questions for the authors
+
+{% for q in questions %}
+{{ loop.index }}. {{ q }}
+{% else %}
+_None._
+{% endfor %}
+
+## 7. Recommendation
+
+**{{ recommendation }}** (confidence: {{ confidence }})
+
+{{ rationale }}
+{% if errors %}
+
+## Pipeline notes
+
+{% for e in errors %}
+- {{ e }}
+{% endfor %}
+{% endif %}

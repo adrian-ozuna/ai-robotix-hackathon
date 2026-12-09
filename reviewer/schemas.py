@@ -170,15 +170,36 @@ class ClaimAssessment(BaseModel):
     citations: list[Citation] = Field(default_factory=list)
 
 
+class Recommendation(str, Enum):
+    ACCEPT = "Accept"
+    MINOR = "Minor revision"
+    MAJOR = "Major revision"
+    REJECT = "Reject"
+
+
+Confidence = Literal["low", "medium", "high"]
+DataCheckStatus = Literal["verified", "failed", "could_not_run"]
+
+
+class DataCheck(BaseModel):
+    """One data/code check: what was verified, what failed, what could not be run."""
+
+    text: str
+    status: DataCheckStatus
+    citations: list[Citation] = Field(default_factory=list)
+
+
 class Dossier(BaseModel):
     paper_id: str
     title: str | None = None
     summary: str = ""
     summary_citations: list[Citation] = Field(default_factory=list)
     claims: list[ClaimAssessment] = Field(default_factory=list)
-    data_code_checks: list[Finding] = Field(default_factory=list)
+    data_code_checks: list[DataCheck] = Field(default_factory=list)
     reporting_gaps: list[Finding] = Field(default_factory=list)
     missing_information: list[Finding] = Field(default_factory=list)
     questions: list[str] = Field(default_factory=list)
-    recommendation: str | None = None
+    recommendation: Recommendation | None = None
+    confidence: Confidence | None = None
+    recommendation_rationale: str = ""
     errors: list[str] = Field(default_factory=list)
