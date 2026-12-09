@@ -118,3 +118,14 @@ def test_understand_sends_view_as_cached_context(fake_paper, tmp_path, fake_llm)
     first, task = fake_llm.requests[0]["messages"][0]["content"]
     assert first["text"].startswith("## Paper (paper.pdf)") and "cache_control" in first
     assert task["text"].startswith("Extract the summary")
+
+
+def test_dossier_citations_verified(fake_paper, tmp_path):
+    from reviewer.verify.gate import VERIFICATION_FILENAME, VerificationReport
+
+    out = tmp_path / "out"
+    run_stages(fake_paper, out, STAGES, RunOptions())
+    rep = VerificationReport.model_validate_json((out / VERIFICATION_FILENAME).read_text())
+    d = Dossier.model_validate_json((out / "dossier.json").read_text())
+    cits = d.summary_citations + [c for a in d.claims for c in a.claim.citations + a.citations]
+    assert rep.total >= 1 and cits and all(c.verified is True for c in cits)
