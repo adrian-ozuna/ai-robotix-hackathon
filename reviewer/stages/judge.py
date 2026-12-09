@@ -10,12 +10,14 @@ from typing import Literal
 
 from pydantic import BaseModel
 
+from reviewer.checks.figures import figure_checks, figure_lines, load_figures
 from reviewer.checks.reproduce import RESULT_RE, full_store, load_repro
 from reviewer.evidence.store import EvidenceStore
 from reviewer.llm.gateway import get_gateway
 from reviewer.pipeline import StageContext
 from reviewer.schemas import (
-    Citation, Claim, Confidence, CrossChecks, DataCheck, DataCheckStatus, Finding, JudgedClaim, Judgment,
+    Citation, Claim, Confidence, CrossChecks, DataCheck, DataCheckStatus, FigureChecks, Finding,
+    JudgedClaim, Judgment,
     Plan, Recommendation, Reproduction, Reproductions, Verdict,
 )
 from reviewer.stages.crosscheck import cite, data_block
@@ -45,6 +47,11 @@ class ModelFinding(BaseModel):
     citations: list[Quote]
 
 
+class ModelRejectedRepro(BaseModel):
+    claim_id: str
+    reason: str
+
+
 class ModelJudgment(BaseModel):
     claims: list[ModelJudgedClaim]
     data_code_checks: list[ModelDataCheck]
@@ -54,6 +61,7 @@ class ModelJudgment(BaseModel):
     recommendation: Recommendation
     confidence: Confidence
     recommendation_rationale: str
+    rejected_reproductions: list[ModelRejectedRepro]  # spec het.8
 
 
 def repro_lines(r: Reproduction) -> list[str]:
@@ -71,7 +79,7 @@ def repro_lines(r: Reproduction) -> list[str]:
 
 
 def evidence_block(claims: list[Claim], plan: Plan | None, checks: CrossChecks | None,
-                   repro: Reproductions | None = None) -> str:
+                   repro: Reproductions | None = None, figs: FigureChecks | None = None) -> str:
     out = ["## Claims and check results"]
     for c in claims:
         out += ["", claim_line(c)]
@@ -84,6 +92,9 @@ def evidence_block(claims: list[Claim], plan: Plan | None, checks: CrossChecks |
         r = repro.for_claim(c.id) if repro else None
         if r is not None:
             out += repro_lines(r)
+        f = figs.for_claim(c.id) if figs else None
+        if f is not None:
+            out += figure_lines(f)
         x = checks.for_claim(c.id) if checks else None
         if x is None:
             out.append("  Cross-check: not available.")
@@ -113,12 +124,16 @@ def _value_text(v) -> str:
             + (f" ({v.comparison.status})" if v.comparison else ""))
 
 
-def repro_checks(repro: Reproductions) -> list[DataCheck]:
-    """Data checks made by code from the reproduction results (spec het.4)."""
+def repro_checks(repro: Reproductions, rejected: dict[str, str] | None = None) -> list[DataCheck]:
+    """Data checks made by code from the reproduction results (spec het.4, het.8)."""
     status_map = {"match": "verified", "mismatch": "failed"}
+    rejected = rejected or {}
     out = []
     for r in repro.items:
         text = f"{r.claim_id}: {r.summary}".strip()
+        if r.claim_id in rejected:
+            text = (f"{r.claim_id}: Not counted as a check: the reproduction measured a different "
+                    f"quantity ({rejected[r.claim_id]}). {r.summary}").strip()
         if r.status == "not_comparable" and r.values:
             text = (f"{r.claim_id}: Recomputed a related quantity, not directly comparable with the "
                     f"reported value. {r.summary}").strip()
@@ -134,13 +149,14 @@ def repro_checks(repro: Reproductions) -> list[DataCheck]:
             if m:
                 chunk = next(c for c in out_chunks if m.group(0) in c.text)
                 cits.append(Citation(evidence_id=chunk.id, quote=m.group(0).strip()))
-        out.append(DataCheck(text=text, status=status_map.get(r.status, "could_not_run"),
-                             citations=cits))
+        status = "could_not_run" if r.claim_id in rejected else status_map.get(r.status, "could_not_run")
+        out.append(DataCheck(text=text, status=status, citations=cits))
     return out
 
 
 def clean_judgment(raw: ModelJudgment, claims: list[Claim], plan: Plan | None,
-                   store: EvidenceStore, repro: Reproductions | None = None) -> Judgment:
+                   store: EvidenceStore, repro: Reproductions | None = None,
+                   figs: FigureChecks | None = None) -> Judgment:
     notes: list[str] = []
     known = {c.id for c in claims}
     judged: dict[str, JudgedClaim] = {}
@@ -183,8 +199,18 @@ def clean_judgment(raw: ModelJudgment, claims: list[Claim], plan: Plan | None,
             continue
         checks.append(DataCheck(text=d.text.strip(), status=d.status, citations=cits))
     done = {r.claim_id for r in repro.items} if repro else set()
+    rejected: dict[str, str] = {}
+    compared = {r.claim_id for r in (repro.items if repro else []) if r.status in ("match", "mismatch")}
+    for rj in getattr(raw, "rejected_reproductions", None) or []:
+        cid = rj.claim_id.strip()
+        if cid not in compared:
+            notes.append(f"dropped rejection of reproduction {cid}: no compared reproduction")
+        elif cid not in rejected:
+            rejected[cid] = rj.reason.strip().rstrip(".") or "no reason given"
     if repro:
-        checks.extend(repro_checks(repro))
+        checks.extend(repro_checks(repro, rejected))
+    if figs:
+        checks.extend(figure_checks(figs, store))
     if plan:
         for p in plan.items:
             if p.method == "recompute" and p.claim_id not in done:
@@ -198,6 +224,7 @@ def clean_judgment(raw: ModelJudgment, claims: list[Claim], plan: Plan | None,
         questions=[q.strip() for q in raw.questions if q.strip()],
         recommendation=raw.recommendation, confidence=raw.confidence,
         recommendation_rationale=raw.recommendation_rationale.strip(), notes=notes,
+        rejected_reproductions=rejected,
     )
 
 
@@ -207,13 +234,14 @@ def judge(ctx: StageContext) -> Judgment:
     if store is None or u is None or not u.claims:
         return Judgment(notes=["no claims to judge"])
     repro = load_repro(ctx)
+    figs = load_figures(ctx)
     plan = (Plan.model_validate_json(ctx.path("plan").read_text(encoding="utf-8"))
             if ctx.has("plan") else None)
     checks = (CrossChecks.model_validate_json(ctx.path("crosscheck").read_text(encoding="utf-8"))
               if ctx.has("crosscheck") else None)
     data_ids = list(dict.fromkeys(i for p in (plan.items if plan else []) for i in p.data_ids))
     data = data_block(data_ids + repro_output_ids(repro), store)
-    prompt = evidence_block(u.claims, plan, checks, repro) + ("\n\n" + data if data else "") + "\n\n" + TASK
+    prompt = evidence_block(u.claims, plan, checks, repro, figs) + ("\n\n" + data if data else "") + "\n\n" + TASK
     result = get_gateway().call(
         stage="judge", tier="strong", system=load_prompt("judge"), context=prompt_view(store),
         prompt=prompt, output=ModelJudgment, max_tokens=32000, meter=ctx.meter,
@@ -226,7 +254,7 @@ def judge(ctx: StageContext) -> Judgment:
             refused=True, refusal_category=result.refusal_category,
             notes=[f"model refused (category {cat}); verdicts cannot be assessed"],
         )
-    return clean_judgment(result.output, u.claims, plan, store, repro)
+    return clean_judgment(result.output, u.claims, plan, store, repro, figs)
 
 
 def repro_output_ids(repro: Reproductions | None) -> list[str]:

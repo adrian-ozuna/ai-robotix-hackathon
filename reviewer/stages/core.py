@@ -17,6 +17,7 @@ import pymupdf
 from reviewer.evidence.store import STORE_FILENAME, EvidenceStore, build_store
 from reviewer.pipeline import DOSSIER_JSON, DOSSIER_MD, Stage, StageContext, stage_error_lines
 from reviewer.render.render import atomic_write, render_markdown
+from reviewer.checks.figures import FIGURES_FILENAME, figures
 from reviewer.checks.reproduce import REPRODUCE_FILENAME, full_store, load_repro, reproduce
 from reviewer.schemas import (
     ClaimAssessment, CrossChecks, Dossier, Judgment, Plan, Understanding,
@@ -136,11 +137,15 @@ STAGES: list[Stage] = [
           inputs=("ingest", "understand", "plan"), uses_llm=True, tolerant=True),
     Stage(name="crosscheck", output=CROSSCHECK_FILENAME, version="1", run=crosscheck,
           inputs=("ingest", "understand", "plan"), uses_llm=True, tolerant=True),
-    Stage(name="judge", output=JUDGMENT_FILENAME, version="3", run=judge,
+    Stage(name="figures", output=FIGURES_FILENAME, version="2", run=figures,
           inputs=("ingest", "understand", "plan", "reproduce", "crosscheck"), uses_llm=True,
           tolerant=True),
-    Stage(name="dossier", output=DOSSIER_JSON, version="6", run=assemble_dossier,
-          inputs=("ingest", "understand", "plan", "reproduce", "crosscheck", "judge"), tolerant=True),
+    Stage(name="judge", output=JUDGMENT_FILENAME, version="5", run=judge,
+          inputs=("ingest", "understand", "plan", "reproduce", "crosscheck", "figures"),
+          uses_llm=True, tolerant=True),
+    Stage(name="dossier", output=DOSSIER_JSON, version="8", run=assemble_dossier,
+          inputs=("ingest", "understand", "plan", "reproduce", "crosscheck", "figures", "judge"),
+          tolerant=True),
     Stage(name="render", output=DOSSIER_MD, version="3", run=render,
           inputs=("dossier", "ingest", "reproduce"), tolerant=True),
 ]

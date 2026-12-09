@@ -14,6 +14,7 @@ from pathlib import Path
 
 from reviewer import __version__
 from reviewer.pipeline import PaperOutcome, RunOptions, run_paper
+from reviewer.stages.collection import write_collection_summary
 from reviewer.stages.core import STAGES
 
 
@@ -107,5 +108,17 @@ def main(argv: list[str] | None = None) -> int:
             outcomes.append(outcome)
             print(_summary_line(outcome), flush=True)
     ok = sum(o.dossier_ok for o in outcomes)
+    if len(papers) >= 2:
+        path, summary = write_collection_summary(
+            [p.resolve().name for p in papers], args.out, use_llm=not args.no_llm)
+        if summary is None:
+            print(f"collection summary: FAILED (minimal file written) -> {path}")
+        else:
+            shared = sum(len(d.paper_ids) >= 2 for d in summary.data_sources)
+            cost = summary.usage.cost_usd if summary.usage else 0.0
+            print(f"collection summary: {path} · {shared} shared sources · "
+                  f"{len(summary.conflicts)} conflicts · ${cost:.2f}")
+    else:
+        print("collection summary: skipped (single paper)")
     print(f"Done: {len(outcomes)} papers, {ok} dossiers, {time.monotonic() - t0:.1f}s")
     return 0 if ok == len(papers) else 1

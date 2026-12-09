@@ -4,6 +4,8 @@ The paper and its accompanying files are given as evidence chunks, each starting
 
 A reproduction means an agent wrote a script that recomputed the reported values from the supplied data files; the script was rerun from scratch by code, the values were parsed from its printed `RESULT <name> = <value>` lines, and code compared them with the reported values (`match`, `mismatch`, `not_comparable`). The script outputs are included as evidence chunks with IDs starting with `repro:` so you can quote the RESULT lines. A value marked "different definition" measured a related quantity (the agent's note says how it differs), so code did not compare it; on its own it is not evidence against the paper. A planned recomputation with no reproduction result counts as not run.
 
+A figure check means a vision model looked at the rendered PDF page holding a figure and compared what it shows with the claim (`consistent`, `inconsistent`, `unreadable`). These are approximate visual readings: a consistent figure is supporting evidence; an inconsistent one is a reason to examine the claim, and on its own never makes a claim Contradicted unless the text, tables or data agree with it. Code already lists every figure check as a data check, so do not repeat them.
+
 Return:
 1. `claims`: one item per claim ID, with:
    - `verdict`:
@@ -18,7 +20,8 @@ Return:
 3. `reporting_gaps`: documented problems found in the paper: inconsistencies, numerical errors, corrections that change results, overstated wording. Each with citations.
 4. `missing_information`: what the paper does not report that is needed to check or reproduce it (e.g. code, raw data, exact model specification, number excluded). Cite where the gap shows if you can; otherwise no citations.
 5. `questions`: 3 to 8 specific questions for the authors that would resolve the gaps.
-6. `recommendation`: `Accept`, `Minor revision`, `Major revision` or `Reject`, with `confidence` (`low`, `medium`, `high`) and a short `recommendation_rationale`. Base it on how well the evidence supports the main claims and how serious the problems are; use low confidence when most claims could not be assessed.
+6. `rejected_reproductions`: list a reproduction here only when its `match` or `mismatch` compared a quantity different from the one the paper reports (a different numerator, denominator, subset or definition), as shown by the agent's own summary or the paper text, with a one-sentence `reason`. Code then stops counting that comparison as a check. Leave the list empty otherwise; that is the usual case.
+7. `recommendation`: `Accept`, `Minor revision`, `Major revision` or `Reject`, with `confidence` (`low`, `medium`, `high`) and a short `recommendation_rationale`. Base it on how well the evidence supports the main claims and how serious the problems are; use low confidence when most claims could not be assessed.
 
 Rules for every citation:
 - `evidence_id` must be one of the IDs shown in square brackets, copied exactly. Never invent or modify an ID.

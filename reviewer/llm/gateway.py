@@ -8,6 +8,7 @@ Specs: specs/ai-robotix-hackathon-2s4.1-llm-gateway.md (client, routing, structu
 
 from __future__ import annotations
 
+import base64
 import copy
 import logging
 import threading
@@ -138,15 +139,23 @@ class Gateway:
         effort: str | None = None,
         meter: UsageMeter | None = None,
         context: str | None = None,
+        images: list[bytes] | None = None,
     ) -> LlmResult[T]:
         effort = effort or self.effort_for(tier)
-        if context is None:
+        if context is None and not images:
             content: Any = prompt
         else:
-            block: dict = {"type": "text", "text": context}
-            if self.config.prompt_cache:
-                block["cache_control"] = {"type": "ephemeral"}
-            content = [block, {"type": "text", "text": prompt}]
+            content = []
+            if context is not None:
+                block: dict = {"type": "text", "text": context}
+                if self.config.prompt_cache:
+                    block["cache_control"] = {"type": "ephemeral"}
+                content.append(block)
+            for png in images or []:  # spec 8en.2: PNG page images before the prompt
+                content.append({"type": "image", "source": {
+                    "type": "base64", "media_type": "image/png",
+                    "data": base64.b64encode(png).decode("ascii")}})
+            content.append({"type": "text", "text": prompt})
         request = dict(
             max_tokens=max_tokens,
             system=system,

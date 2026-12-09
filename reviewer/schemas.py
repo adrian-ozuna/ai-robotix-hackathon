@@ -309,6 +309,7 @@ class Judgment(BaseModel):
     refused: bool = False
     refusal_category: str | None = None
     notes: list[str] = Field(default_factory=list)
+    rejected_reproductions: dict[str, str] = Field(default_factory=dict)  # spec het.8
 
 
 # --- E6: reproduction (specs het.3, het.4) --------------------------------------------------
@@ -347,3 +348,90 @@ class Reproductions(BaseModel):
 
     def for_claim(self, claim_id: str) -> Reproduction | None:
         return next((r for r in self.items if r.claim_id == claim_id), None)
+
+
+# --- E7: collection summary (spec 8en.1) ----------------------------------------------------
+
+from reviewer.report import LlmUsage  # noqa: E402
+
+
+class CollectionCitation(BaseModel):
+    paper_id: str
+    evidence_id: str
+    quote: str
+    verified: bool | None = None
+
+
+class ClaimRef(BaseModel):
+    paper_id: str
+    claim_id: str
+
+
+class DataSource(BaseModel):
+    name: str
+    kind: Literal["accession", "named_resource", "repository"]
+    paper_ids: list[str]
+    citations: list[CollectionCitation] = Field(default_factory=list)
+
+
+class CollectionItem(BaseModel):
+    text: str
+    paper_ids: list[str]
+    claims: list[ClaimRef] = Field(default_factory=list)
+    citations: list[CollectionCitation] = Field(default_factory=list)
+
+
+class PaperLine(BaseModel):
+    paper_id: str
+    title: str | None = None
+    recommendation: str | None = None
+    confidence: str | None = None
+    verdicts: dict[str, int] = Field(default_factory=dict)
+    dossier_ok: bool = True
+
+
+class CollectionSummary(BaseModel):
+    """collection_summary.json. Spec: ai-robotix-hackathon-8en.1."""
+
+    papers: list[PaperLine] = Field(default_factory=list)
+    overview: str = ""
+    data_sources: list[DataSource] = Field(default_factory=list)
+    shared_data: list[CollectionItem] = Field(default_factory=list)
+    conflicts: list[CollectionItem] = Field(default_factory=list)
+    further_evidence: list[CollectionItem] = Field(default_factory=list)
+    model_run: bool = False
+    errors: list[str] = Field(default_factory=list)
+    usage: LlmUsage | None = None
+
+
+# --- E7: figure check (spec 8en.2) ---------------------------------------------------------
+
+FigureStatus = Literal["consistent", "inconsistent", "unreadable", "could_not_run"]
+
+
+class FigureValue(BaseModel):
+    name: str
+    claimed: str = ""
+    read_from_figure: str = ""
+
+
+class FigureCheck(BaseModel):
+    claim_id: str
+    caption_id: str
+    page: int
+    figure_page: int | None = None
+    status: FigureStatus
+    observation: str = ""
+    values: list[FigureValue] = Field(default_factory=list)
+    refused: bool = False
+    notes: list[str] = Field(default_factory=list)
+
+
+class FigureChecks(BaseModel):
+    """05_figures.json. Spec: ai-robotix-hackathon-8en.2."""
+
+    items: list[FigureCheck] = Field(default_factory=list)
+    notes: list[str] = Field(default_factory=list)
+
+    def for_claim(self, claim_id: str) -> FigureCheck | None:
+        return next((f for f in self.items if f.claim_id == claim_id), None)

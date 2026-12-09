@@ -10,7 +10,6 @@ from pathlib import Path
 
 from pydantic import BaseModel, Field
 
-from reviewer.render.render import atomic_write
 
 RUN_REPORT = "run.json"
 
@@ -104,5 +103,7 @@ class UsageMeter:
 
 def write_run_report(report: RunReport, out_dir: Path) -> Path:
     path = Path(out_dir) / RUN_REPORT
+    from reviewer.render.render import atomic_write  # lazy: render imports schemas, which import this
+
     atomic_write(path, report.model_dump_json(indent=2))
     return path
