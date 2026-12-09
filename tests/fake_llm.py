@@ -29,6 +29,35 @@ def understanding_reply(prompt: str) -> str:
     })
 
 
+_CLAIM = re.compile(r"^(C\d+) \[", re.M)
+
+
+def reply_for(request: dict, prompt: str) -> str:
+    """A valid answer for whichever stage's schema the request asks for."""
+    props = request["output_config"]["format"]["schema"].get("properties", {})
+    m = _ID.search(prompt)
+    cite = {"evidence_id": m.group(1), "quote": m.group(2)[:60]} if m else None
+    cites = [cite] if cite else []
+    ids = list(dict.fromkeys(_CLAIM.findall(prompt)))
+    if "items" in props:  # plan
+        return json.dumps({"items": [
+            {"claim_id": i, "method": "cross_check", "reason": "Only the text states it.",
+             "data_ids": []} for i in ids]})
+    if "mentions" in props:  # cross-check
+        return json.dumps({
+            "mentions": [{"value_name": "claim", "value": "strong effect", "citation": cite}] if cite else [],
+            "issues": [], "correction": "", "correction_citations": [], "status": "single_source"})
+    if "recommendation" in props:  # judge
+        return json.dumps({
+            "claims": [{"claim_id": i, "verdict": "Verified", "wording": "supported",
+                        "rationale": "Stated consistently.", "citations": cites} for i in ids],
+            "data_code_checks": [], "reporting_gaps": [],
+            "missing_information": [{"text": "No code supplied.", "citations": []}],
+            "questions": ["Can you share the code?"], "recommendation": "Minor revision",
+            "confidence": "low", "recommendation_rationale": "Little could be checked."})
+    return understanding_reply(prompt)
+
+
 class _Stream:
     def __init__(self, response):
         self.response = response
@@ -64,4 +93,4 @@ class FakeAnthropic:
         content = request["messages"][0]["content"]
         if isinstance(content, list):
             content = "\n\n".join(b["text"] for b in content)
-        return _Stream(message(understanding_reply(content), model=request["model"]))
+        return _Stream(message(reply_for(request, content), model=request["model"]))

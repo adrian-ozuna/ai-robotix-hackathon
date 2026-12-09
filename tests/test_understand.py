@@ -77,7 +77,7 @@ def test_stage_writes_claims(fake_paper, tmp_path, fake_llm):
     assert req["output_config"]["format"]["type"] == "json_schema"
     d = Dossier.model_validate_json((out / "dossier.json").read_text())
     assert d.summary == u.summary and d.claims[0].claim.id == "C1"
-    assert d.claims[0].verdict.value == "Cannot be assessed"
+    assert d.claims[0].verdict.value == "Verified"  # from the fake judge
     assert "There is a strong effect." in (out / "dossier.md").read_text()
 
 
@@ -106,11 +106,11 @@ def test_empty_store_makes_no_call(tmp_path, fake_llm):
 def test_second_forced_run_uses_local_cache(fake_paper, tmp_path, fake_llm):
     run_paper(fake_paper, tmp_path / "out", RunOptions())
     n = len(fake_llm.requests)
-    assert n == 1
+    assert n == 4  # understand, plan, one cross-check, judge
     run_paper(fake_paper, tmp_path / "out", RunOptions(force=True))
     assert len(fake_llm.requests) == n
     run = json.loads((tmp_path / "out/fake_paper/run.json").read_text())
-    assert run["llm"]["calls"] == 0 and run["llm"]["local_cache_hits"] == 1
+    assert run["llm"]["calls"] == 0 and run["llm"]["local_cache_hits"] == 4
 
 
 def test_understand_sends_view_as_cached_context(fake_paper, tmp_path, fake_llm):

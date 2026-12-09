@@ -38,7 +38,7 @@ _DASHES = str.maketrans({c: "-" for c in "‐‑‒–—−"})
 _QUOTES = str.maketrans({"‘": "'", "’": "'", "“": '"', "”": '"'})
 _HYPHEN_JOIN = re.compile(r"([^\W\d_])-\s*([^\W\d_])")
 _WS = re.compile(r"\s+")
-_NUMBER = re.compile(r"\d+(?:[.,]\d+)*")
+_NUMBER = re.compile(r"\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?")
 _NEGATION = re.compile(r"\b(?:not|no|nor|neither|never|without|cannot)\b")
 
 

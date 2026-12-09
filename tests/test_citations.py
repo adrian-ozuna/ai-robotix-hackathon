@@ -88,6 +88,15 @@ def test_line_subrange():
     assert resolve_text("code/a.R#L3-9", store()) is None
 
 
+def test_csv_row_quote():
+    s = EvidenceStore(paper_id="p", chunks=[ch(
+        "d.csv", "a,b,c\nx,9.1e-06,0.606647549291564,0.879862435584497,0.001,True\ny,1,1", kind="table")])
+    r = check_citation(Citation(evidence_id="d.csv", quote="x,9.1e-06,0.606647549291564,0.879862435584497"), s)
+    assert r.passed, r
+    r = check_citation(Citation(evidence_id="d.csv", quote="x,9.1e-06,0.606647549291564,0.879862435584498"), s)
+    assert r.reason == "number_mismatch"
+
+
 def test_table_column_name():
     r = chk("data/t.xlsx#sheet:S1", "region of interest length (bp)")
     assert r.passed

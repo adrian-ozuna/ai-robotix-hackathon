@@ -1,9 +1,9 @@
-"""Pipeline stages: ingest -> understand -> dossier -> render.
+"""Pipeline stages: ingest -> understand -> plan -> crosscheck -> judge -> dossier -> render.
 
 Specs: specs/ai-robotix-hackathon-26p.1-stage-runner.md (section "Step-2 stages")
        specs/ai-robotix-hackathon-2s4.5-understand.md (understand stage, dossier summary/claims)
        specs/ai-robotix-hackathon-9lz.2-verification-gate.md (gate inside the dossier stage)
-Later epics insert stages (plan, checks, judge, verify) before "dossier".
+       specs/ai-robotix-hackathon-o0q.{1,2,4}-*.md (plan, cross-check, judge; dossier sections 3-7)
 """
 
 from __future__ import annotations
@@ -16,11 +16,17 @@ import pymupdf
 from reviewer.evidence.store import STORE_FILENAME, EvidenceStore, build_store
 from reviewer.pipeline import DOSSIER_JSON, DOSSIER_MD, Stage, StageContext, stage_error_lines
 from reviewer.render.render import atomic_write, render_markdown
-from reviewer.schemas import ClaimAssessment, Dossier, Understanding
+from reviewer.schemas import ClaimAssessment, CrossChecks, Dossier, Judgment, Plan, Understanding
+from reviewer.stages.crosscheck import crosscheck
+from reviewer.stages.judge import judge
+from reviewer.stages.plan import plan
 from reviewer.stages.understand import understand
 from reviewer.verify.gate import VERIFICATION_FILENAME, apply_gate
 
 CLAIMS_FILENAME = "02_claims.json"
+PLAN_FILENAME = "03_plan.json"
+CROSSCHECK_FILENAME = "04_crosscheck.json"
+JUDGMENT_FILENAME = "05_judgment.json"
 
 _HEADING_RE = re.compile(r"^#\s+(.+?)\s*#*\s*$")
 
@@ -57,6 +63,25 @@ def ingest(ctx: StageContext) -> EvidenceStore:
     return build_store(ctx.paper_dir)
 
 
+def _load(ctx: StageContext, stage: str, model):
+    return model.model_validate_json(ctx.path(stage).read_text(encoding="utf-8"))
+
+
+def _apply_judgment(dossier: Dossier, j: Judgment) -> None:
+    by_id = {jc.claim_id: jc for jc in j.claims}
+    for a in dossier.claims:
+        jc = by_id.get(a.claim.id)
+        if jc is not None:
+            a.verdict, a.rationale, a.citations = jc.verdict, jc.rationale, jc.citations
+    dossier.data_code_checks = j.data_code_checks
+    dossier.reporting_gaps = j.reporting_gaps
+    dossier.missing_information = j.missing_information
+    dossier.questions = j.questions
+    dossier.recommendation = j.recommendation
+    dossier.confidence = j.confidence
+    dossier.recommendation_rationale = j.recommendation_rationale
+
+
 def assemble_dossier(ctx: StageContext) -> Dossier:
     store = ctx.load_store()
     errors = [f"ingest: {e}" for e in store.errors] if store else []
@@ -67,6 +92,14 @@ def assemble_dossier(ctx: StageContext) -> Dossier:
         dossier.summary_citations = u.summary_citations
         dossier.claims = [ClaimAssessment(claim=c, rationale="Not yet assessed.") for c in u.claims]
         errors += [f"understand: {n}" for n in u.notes]
+    if ctx.has("plan"):
+        errors += [f"plan: {n}" for n in _load(ctx, "plan", Plan).notes]
+    if ctx.has("crosscheck"):
+        for x in _load(ctx, "crosscheck", CrossChecks).items:
+            errors += [f"crosscheck: {x.claim_id}: {n}" for n in x.notes]
+    if ctx.has("judge") and dossier.claims:
+        _apply_judgment(dossier, _load(ctx, "judge", Judgment))
+        errors += [f"judge: {n}" for n in _load(ctx, "judge", Judgment).notes]
     dossier, report = apply_gate(dossier, store)
     atomic_write(ctx.out_dir / VERIFICATION_FILENAME, report.model_dump_json(indent=1))
     errors += [f"verify: {a}" for a in report.actions]
@@ -88,8 +121,14 @@ STAGES: list[Stage] = [
     Stage(name="ingest", output=STORE_FILENAME, version="1", run=ingest),
     Stage(name="understand", output=CLAIMS_FILENAME, version="2", run=understand,
           inputs=("ingest",), uses_llm=True),
-    Stage(name="dossier", output=DOSSIER_JSON, version="3", run=assemble_dossier,
-          inputs=("ingest", "understand"), tolerant=True),
+    Stage(name="plan", output=PLAN_FILENAME, version="1", run=plan,
+          inputs=("ingest", "understand"), uses_llm=True),
+    Stage(name="crosscheck", output=CROSSCHECK_FILENAME, version="1", run=crosscheck,
+          inputs=("ingest", "understand", "plan"), uses_llm=True, tolerant=True),
+    Stage(name="judge", output=JUDGMENT_FILENAME, version="1", run=judge,
+          inputs=("ingest", "understand", "plan", "crosscheck"), uses_llm=True, tolerant=True),
+    Stage(name="dossier", output=DOSSIER_JSON, version="4", run=assemble_dossier,
+          inputs=("ingest", "understand", "plan", "crosscheck", "judge"), tolerant=True),
     Stage(name="render", output=DOSSIER_MD, version="1", run=render,
           inputs=("dossier", "ingest"), tolerant=True),
 ]
