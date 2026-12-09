@@ -28,3 +28,6 @@ dist/
 .pytest_cache/
 
 notes/
+
+# Editor settings
+.vscode/

@@ -24,6 +24,7 @@ class LlmCall(BaseModel):
     cache_write_tokens: int = 0
     cost_usd: float = 0.0
     refused: bool = False
+    refusal_category: str | None = None
     cached_locally: bool = False
 
 
@@ -37,15 +38,19 @@ class LlmUsage(BaseModel):
     refusals: int = 0
     local_cache_hits: int = 0
     models: list[str] = Field(default_factory=list)
+    refusals_by: dict[str, int] = Field(default_factory=dict)  # "<model>:<category>" -> count
 
     def add(self, call: LlmCall) -> None:
-        self.calls += 1
+        self.calls += int(not call.cached_locally)  # local cache hits are not API calls
         self.input_tokens += call.input_tokens
         self.output_tokens += call.output_tokens
         self.cache_read_tokens += call.cache_read_tokens
         self.cache_write_tokens += call.cache_write_tokens
         self.cost_usd += call.cost_usd
         self.refusals += int(call.refused)
+        if call.refused:
+            key = f"{call.model}:{call.refusal_category or 'none'}"
+            self.refusals_by[key] = self.refusals_by.get(key, 0) + 1
         self.local_cache_hits += int(call.cached_locally)
         if call.model not in self.models:
             self.models = sorted([*self.models, call.model])

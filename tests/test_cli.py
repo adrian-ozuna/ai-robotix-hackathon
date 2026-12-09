@@ -45,13 +45,15 @@ def test_main_collection(collection, tmp_path, capsys):
             assert (out / paper / f).is_file()
     assert not (out / "docs").exists()
 
-    assert main([str(collection), "--out", str(out), "--no-llm"]) == 0
+    # with the (fake) model on, a second run skips everything
+    assert main([str(collection), "--out", str(out)]) == 0
+    assert main([str(collection), "--out", str(out)]) == 0
     assert set(_stage_statuses(out, "01_first").values()) == {"skipped"}
     assert main([str(collection), "--out", str(out), "--force", "--jobs", "1"]) == 0
     assert set(_stage_statuses(out, "01_first").values()) == {"ran"}
     assert main([str(collection), "--out", str(out), "--from", "render"]) == 0
     assert _stage_statuses(out, "02_second") == {
-        "ingest": "skipped", "dossier": "skipped", "render": "ran"}
+        "ingest": "skipped", "understand": "skipped", "dossier": "skipped", "render": "ran"}
 
 
 def test_usage_errors(fake_paper, tmp_path):

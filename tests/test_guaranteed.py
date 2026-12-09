@@ -79,6 +79,6 @@ def test_recovery_after_repair(fake_paper, tmp_path):
     o = run_paper(fake_paper, tmp_path / "out", RunOptions())
     assert o.errors == []
     st = {r.name: r.status for r in o.stages}
-    assert st == {"ingest": "skipped", "dossier": "ran", "render": "ran"}
+    assert st == {"ingest": "skipped", "understand": "skipped", "dossier": "ran", "render": "ran"}
     d, md, _ = _outputs_ok(tmp_path / "out" / "fake_paper")
     assert d.errors == [] and "Pipeline notes" not in md

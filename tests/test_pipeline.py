@@ -15,9 +15,9 @@ def statuses(results):
 def test_core_stages_run_then_skip(fake_paper, tmp_path):
     out = tmp_path / "out"
     r1 = run_stages(fake_paper, out, STAGES, RunOptions())
-    assert statuses(r1) == ["ran", "ran", "ran"]
+    assert statuses(r1) == ["ran"] * 4
     r2 = run_stages(fake_paper, out, STAGES, RunOptions())
-    assert statuses(r2) == ["skipped"] * 3
+    assert statuses(r2) == ["skipped"] * 4
     md = (out / "dossier.md").read_text()
     assert md.startswith("# Review dossier: Fake paper\n")
     assert md.count("\n## ") == 7
@@ -30,7 +30,7 @@ def test_edit_store_reruns_ingest(fake_paper, tmp_path):
     (out / "00_store.json").write_text((out / "00_store.json").read_text() + " ")
     r = run_stages(fake_paper, out, STAGES, RunOptions())
     # ingest reruns (hash mismatch) and reproduces the same store, so later stages stay valid
-    assert statuses(r) == ["ran", "skipped", "skipped"]
+    assert statuses(r) == ["ran", "skipped", "skipped", "skipped"]
 
 
 def test_paper_folder_change_reruns_ingest(fake_paper, tmp_path):
@@ -38,7 +38,7 @@ def test_paper_folder_change_reruns_ingest(fake_paper, tmp_path):
     run_stages(fake_paper, out, STAGES, RunOptions())
     (fake_paper / "data/more.csv").write_text("a,b\n1,2\n")
     r = run_stages(fake_paper, out, STAGES, RunOptions())
-    assert statuses(r) == ["ran", "ran", "ran"]  # new store -> dossier and render read it
+    assert statuses(r) == ["ran"] * 4  # new store -> dossier and render read it
     assert "data/more.csv" in (out / "00_store.json").read_text()
 
 
@@ -129,6 +129,7 @@ def test_run_paper_writes_run_json(fake_paper, tmp_path):
     o = run_paper(fake_paper, tmp_path / "out", RunOptions(no_llm=True))
     assert o.dossier_ok and o.errors == []
     rep = RunReport.model_validate_json((tmp_path / "out" / "fake_paper" / "run.json").read_text())
-    assert [s.name for s in rep.stages] == ["ingest", "dossier", "render"]
+    assert [s.name for s in rep.stages] == ["ingest", "understand", "dossier", "render"]
+    assert rep.stages[1].status == "not_run" and rep.stages[1].reason == "--no-llm"
     assert rep.llm.calls == 0 and rep.dossier_written and rep.options["no_llm"] is True
     assert rep.finished_at and rep.wall_seconds >= 0
